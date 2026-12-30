@@ -22,7 +22,7 @@ links:
 
 ## Why I built it
 
-Online reaction tests add around 30 ms of delay to your score, and I wanted to know my true reaction time. My circuit has negligible hardware delay, and its clock is accurate to ±1 ms. Over 20 attempts I averaged 190 ms. Then my sister scored 159 ms.
+Your computer can add 10 to 50 ms to your score in an online reaction test, according to <a href="https://humanbenchmark.com/tests/reactiontime" target="_blank" rel="noopener">Human Benchmark<span class="sr-only"> (opens in a new tab)</span></a>. I wanted to know my true reaction time. My circuit has negligible hardware delay, and its clock is accurate to ±1 ms. Over 20 attempts I averaged 190 ms. Then my sister scored 159 ms.
 
 ![The finished circuit: an Arduino wired to a four-digit display, a shift register, LEDs, a buzzer and two buttons on a breadboard](../../assets/projects/reaction-time-game/finished-circuit.jpg)
 *The finished circuit, with a button and a white LED for each player.*
