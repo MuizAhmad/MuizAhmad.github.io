@@ -1,13 +1,17 @@
 /*
- * A 2D portrait made of particles. Plain WebGL, no libraries.
+ * A 3D portrait made of particles. Plain WebGL, no libraries.
+ *
+ * From the front it is a photo in dots. Each dot also has the depth and direction
+ * of that spot on a scanned head, so the picture turns as a solid thing.
+ * The back is missing, so the turn is limited to keep it out of sight.
  *
  * Every dot is a point on a spring, which assembles the face on arrival and pulls
  * it back after a scatter. The GPU does the rest: it turns the head toward the
  * cursor, parts the dots around it, lights them, and applies the
  * face options (hair, eyes, mouth, glasses), so changing one costs nothing.
  *
- * Inspired by "Particle Agent" by @movin (21st.dev), rewritten for a flat
- * portrait with no React or Tailwind.
+ * Inspired by "Particle Agent" by @movin (21st.dev), rewritten for a scanned
+ * head with no React or Tailwind.
  */
 import largeUrl from '../assets/portrait/large.bin?url';
 import smallUrl from '../assets/portrait/small.bin?url';
@@ -21,14 +25,24 @@ export const FACE_OPTIONS = {
 export type Feature = keyof typeof FACE_OPTIONS;
 export type Face = { [K in Feature]: (typeof FACE_OPTIONS)[K][number] };
 
-/** Source crop, in the pixels used by tools/build-portrait.py. */
-const SRC_W = 963;
-const SRC_H = 1118;
+/** The box the dots are stored in, as written by tools/build-portrait.py. x right, y down, z toward the viewer. */
+const LOW = [-80, -60, -620];
+const SPAN = [1200, 1200, 820];
+/** Feature number for the glasses, which are made here and not stored. */
+const GLASSES = 4;
+/** The furthest the head turns, in radians. Beyond this the missing back would show. */
+const YAW = 0.38;
+const PITCH = 0.22;
+/** Left alone for this many seconds, the head sways slowly by itself. */
+const REST = 5;
+/** The point the head turns about, as in the shader. */
+const PIVOT = [456, 580, -210];
 
 const VERT = `
-attribute vec2 aPos;    // where the dot is now, source pixels
-attribute vec2 aHome;   // where it belongs
-attribute vec4 aLook;   // tone, plain tone, feature, rim
+attribute vec2 aPos;    // where the dot is now, as an offset from home
+attribute vec3 aHome;   // where it belongs on the head
+attribute vec3 aNor;    // which way the surface faces there
+attribute vec4 aLook;   // tone, plain tone, feature, rim (0 marks a dot for the sides)
 attribute float aSeed;
 uniform vec2 uCanvas;   // CSS pixels
 uniform vec2 uOrigin;
@@ -36,8 +50,9 @@ uniform float uScale;
 uniform float uDpr;
 uniform float uTime;
 uniform float uSize;
+uniform float uCover;    // above 0: draw the solid head into the depth buffer, with splats this wide
 uniform vec2 uGaze;     // yaw and pitch of the head, radians
-uniform vec3 uPointer;  // xy: the cursor in source pixels, z: presence 0..1
+uniform vec3 uPointer;  // xy: the cursor in head units, z: presence 0..1
 uniform float uReach;    // size of the opening: 0.8 well inside the face, 0.35 at its border
 uniform vec4 uFace;     // bald, eyes shut, smile, glasses on
 uniform float uDark;
@@ -45,124 +60,145 @@ uniform vec3 uInk;
 uniform vec3 uAccent;
 varying vec4 vColor;
 
+const vec2 EYE1 = vec2(308.0, 576.0), EYE2 = vec2(576.0, 569.0), MOUTH = vec2(444.0, 881.0);
+const vec3 SKULL = vec3(456.0, 485.0, -262.0), RADII = vec3(280.0, 284.0, 335.0);
+const vec3 PIVOT = vec3(456.0, 580.0, -210.0);   // must match tools/build-portrait.py
+
 float is(float id) { return 1.0 - step(0.5, abs(aLook.z * 255.0 - id)); }
 
 // A lash line: a soft dark curve across an eye.
 float lash(vec2 c, vec2 r) {
-  vec2 q = (aHome - c) / r;
+  vec2 q = (aHome.xy - c) / r;
   float curve = 0.35 * (1.0 - q.x * q.x);
   return exp(-pow((q.y - curve) * 3.6, 2.0)) * smoothstep(1.05, 0.8, abs(q.x));
 }
 
-// Photo pixels, as measured in tools/build-portrait.py, to source pixels.
-vec2 at(float x, float y) { return (vec2(x, y) - vec2(200.0, 90.0)) * 1.72; }
-
-// A max() that rounds the corner where two edges meet.
-float roundMax(float a, float b, float k) {
-  float h = max(k - abs(a - b), 0.0) / k;
-  return max(a, b) + h * h * k * 0.25;
-}
-
-// How much of a dot is covered by the glasses: a Wayfarer shape, wide and heavy
-// along the top, flared at the outer corners, tapering to a rounded bottom.
-// Each outline is four edges. x runs outward from the nose, y runs down.
-float frame(vec2 p) {
-  vec2 q = p - at(457.0, 434.0);
-  q = vec2(q.x - 0.026 * q.y, q.y + 0.026 * q.x);   // tilt with the head
-  q.x = abs(q.x);
-  float lens = roundMax(q.y - 69.0, dot(q - vec2(221.0, 1.0), vec2(0.982, 0.190)), 62.0);
-  lens = roundMax(lens, dot(q - vec2(62.0, 4.0), vec2(-0.990, 0.139)), 55.0);
-  lens = roundMax(lens, -q.y - 61.0 - 0.04 * (q.x - 142.0), 38.0);
-  float rim = roundMax(q.y - 86.0, dot(q - vec2(247.0, -4.0), vec2(0.970, 0.243)), 74.0);
-  rim = roundMax(rim, dot(q - vec2(42.0, 8.0), vec2(-0.987, 0.160)), 58.0);
-  rim = roundMax(rim, -q.y - 85.0 - 0.06 * (q.x - 142.0), 14.0);
-  float d = max(rim, -lens);
-  // The bridge, arched underneath, then the arm running back into the hair.
-  float bow = 1.0 - min(q.x * q.x / 2300.0, 1.0);
-  d = min(d, max(q.x - 50.0, max(-q.y - 72.0 + 7.0 * bow, q.y + 30.0 + 13.0 * bow)));
-  d = min(d, max(max(250.0 - q.x, q.x - 288.0), abs(q.y + 62.0) - 15.0));
-  return smoothstep(1.5, -1.5, d);
+vec3 turned(vec3 v) {
+  float cy = cos(uGaze.x), sy = sin(uGaze.x), cp = cos(uGaze.y), sp = sin(uGaze.y);
+  v = vec3(v.x * cy + v.z * sy, v.y, v.z * cy - v.x * sy);
+  return vec3(v.x, v.y * cp + v.z * sp, v.z * cp - v.y * sp);
 }
 
 void main() {
-  float hair = is(1.0), eyes = is(2.0), hairline = is(3.0);
-  vec2 p = aHome;
+  float hair = is(1.0), eyes = is(2.0), hairline = is(3.0), glasses = is(4.0);
+  float side = (1.0 - step(0.03, aLook.w)) * (1.0 - glasses);
+  vec3 p = aHome;
+  vec3 n = aNor;
   float tone = aLook.x;
   float plain = aLook.y;
-  float rim = aLook.w;
+  float edge = aLook.w;
   float alpha = 1.0;
+  // 0 facing the viewer, where the picture is the photo's and nothing else; 1 once the head has turned a little.
+  float turn = smoothstep(0.02, 0.16, length(uGaze));
 
   // Hair highlights are softer on a light page, so the curls stay dark.
   tone *= mix(1.0, mix(0.5, 1.0, uDark), hair);
 
-  // Bald: the curls draw in toward the skull and fade, leaving skin.
+  // Bald: the curls draw in onto the skull and fade, leaving skin.
   // The top of the skull is close to a circle; below its middle the sides run straight down.
-  vec2 skull = at(465.0, 372.0);
-  vec2 k = (aHome - skull) / vec2(280.0, 284.0);
+  // Worked out in the flat picture, then moved to the skull's depth.
+  vec2 flat2 = PIVOT.xy + (aHome.xy - PIVOT.xy) * 4500.0 / (4500.0 - (aHome.z - PIVOT.z));
+  vec2 k = (flat2 - SKULL.xy) / RADII.xy;
   float out1 = length(vec2(k.x, min(k.y, 0.0)));
   float bald = hair * uFace.x;
-  p = mix(p, skull + (aHome - skull) / max(out1, 1.0), bald);
-  alpha *= 1.0 - bald * smoothstep(0.97, 1.03, out1);
-  tone = mix(tone, plain, max(bald, hairline * uFace.x));
-  rim = mix(rim, smoothstep(0.93, 1.0, out1), max(bald, hairline * uFace.x));
+  float r = min(out1, 1.0);
+  vec3 onto = vec3(SKULL.xy + (flat2 - SKULL.xy) / max(out1, 1.0), SKULL.z + RADII.z * sqrt(1.0 - r * r * 0.999));
+  onto.xy = PIVOT.xy + (onto.xy - PIVOT.xy) * (4500.0 - (onto.z - PIVOT.z)) / 4500.0;
+  vec3 d = (aHome - SKULL) / RADII;
+  d /= length(d);
+  onto = mix(onto, SKULL + d * RADII, side);
+  p = mix(p, onto, bald);
+  n = normalize(mix(n, normalize((onto - SKULL) / (RADII * RADII) + vec3(0.0, 0.0, 1e-5)), bald));
+  alpha *= 1.0 - bald * smoothstep(0.97, 1.03, out1) * (1.0 - side);
+  float bare = max(bald, hairline * uFace.x);
+  // Turned, the photo's darkened outline is no longer an outline: it takes the shade of the skin beside it.
+  float skin = 1.0 - max(max(hair, eyes), max(hairline, glasses));
+  tone = mix(tone, plain, max(bare, skin * (1.0 - side) * turn * smoothstep(0.12, 0.5, aLook.w)));
+  edge = mix(edge, smoothstep(0.93, 1.0, out1), bare * (1.0 - side));
 
   // Closed and blinking eyes draw a lash line over smooth lids.
-  float lids = max(lash(at(379.0, 429.0), vec2(72.0, 30.0)), lash(at(535.0, 425.0), vec2(72.0, 30.0)));
+  float lids = max(lash(EYE1 + vec2(0.0, 7.0), vec2(72.0, 30.0)), lash(EYE2 + vec2(0.0, 7.0), vec2(72.0, 30.0)));
   tone = mix(tone, mix(plain, 0.04, lids), eyes * uFace.y);
 
-  float worn = frame(aHome) * uFace.w * (1.0 - hair * uFace.x * step(1.0, out1));
-  tone = mix(tone, 0.03, worn);
-
   // Smile: a slight upward curve at the corners of the mouth.
-  vec2 m = (aHome - at(458.0, 602.0)) / vec2(108.0, 80.0);
+  float onFace = smoothstep(-160.0, -40.0, aHome.z) * (1.0 - glasses) * (1.0 - hair);
+  vec2 m = (aHome.xy - MOUTH) / vec2(108.0, 80.0);
   float across = min(m.x * m.x, 1.0) * smoothstep(2.0, 0.9, abs(m.x));
-  float beside = exp(-m.y * m.y * 0.8);
-  p += uFace.z * beside * vec2(sign(m.x) * across * 5.0, 2.0 * exp(-m.x * m.x * 3.0) - across * 14.0);
+  float beside = exp(-m.y * m.y * 0.8) * onFace;
+  p.xy += uFace.z * beside * vec2(sign(m.x) * across * 5.0, 2.0 * exp(-m.x * m.x * 3.0) - across * 14.0);
 
   // The eyes lead the head. The shift fades out smoothly, so no gap opens around them.
-  vec2 e1 = (aHome - at(379.0, 425.0)) / vec2(85.0, 48.0), e2 = (aHome - at(535.0, 421.0)) / vec2(85.0, 48.0);
-  p += uGaze * vec2(24.0, 14.0) * (exp(-dot(e1, e1)) + exp(-dot(e2, e2)));
+  vec2 e1 = (aHome.xy - EYE1) / vec2(85.0, 48.0), e2 = (aHome.xy - EYE2) / vec2(85.0, 48.0);
+  p.xy += uGaze * vec2(24.0, 14.0) * (exp(-dot(e1, e1)) + exp(-dot(e2, e2))) * onFace;
 
-  // DEPTH. The photo is flat, so the head gets a simple form: a dome with a nose.
-  // It turns about its middle, and nearer parts are drawn slightly larger.
-  vec2 pivot = at(465.0, 440.0);
-  vec2 h = (aHome - pivot) / vec2(440.0, 560.0);
-  float z = 230.0 * max(0.0, 1.0 - dot(h, h)) - 120.0;
-  vec2 n = aHome / 1.72 + vec2(200.0, 90.0) - vec2(457.0, 0.0);
-  z += 70.0 * exp(-n.x * n.x / 700.0) * smoothstep(405.0, 520.0, n.y) * smoothstep(566.0, 530.0, n.y);
-  vec3 q = vec3(p - pivot, z);
-  float cy = cos(uGaze.x), sy = sin(uGaze.x), cp = cos(uGaze.y), sp = sin(uGaze.y);
-  q = vec3(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy);
-  q = vec3(q.x, q.y * cp + q.z * sp, q.z * cp - q.y * sp);
-  p = pivot + q.xy * 4500.0 / (4500.0 - q.z);
+  // TURN. The head turns about its middle, and nearer parts are drawn slightly larger.
+  vec3 q = turned(p - PIVOT);
+  vec3 n0 = n;
+  n = turned(n);
+  float persp = 4500.0 / (4500.0 - q.z);
+  vec2 at = PIVOT.xy + q.xy * persp;
+  float facing = n.z;
 
   // Displacement from the springs, plus a small idle drift at each dot's own pace.
-  p += aPos - aHome;
-  p += vec2(sin(uTime * (0.5 + aSeed) + aSeed * 40.0), cos(uTime * (0.9 - 0.5 * aSeed) + aSeed * 70.0)) * 2.0;
+  at += aPos;
+  at += vec2(sin(uTime * (0.5 + aSeed) + aSeed * 40.0), cos(uTime * (0.9 - 0.5 * aSeed) + aSeed * 70.0)) * 2.0;
 
   // CURSOR. Dots part around it in one clean circle and light up along its edge.
   // The push depends only on distance, so the opening is always exact.
-  vec2 away = p - uPointer.xy;
+  vec2 away = at - uPointer.xy;
   float near = exp(-dot(away, away) / (30000.0 * uReach * uReach)) * uPointer.z;
-  p += normalize(away + 0.0001) * near * 84.0 * uReach * (0.5 + 0.5 * uReach);
+  at += normalize(away + 0.0001) * near * 84.0 * uReach * (0.5 + 0.5 * uReach);
 
-  vec2 css = uOrigin + p * uScale;
-  gl_Position = vec4(css / uCanvas * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+  vec2 css = uOrigin + at * uScale;
+  gl_Position = vec4(css / uCanvas * vec2(2.0, -2.0) + vec2(-1.0, 1.0), -q.z / 1000.0, 1.0);
 
-  // LIGHT. Shade is carried by how solid each fine grain is, not by its size.
+  // Dots facing away are behind the head. Dots for the sides join in only as it turns.
+  alpha *= smoothstep(-0.02, 0.14, facing) * mix(1.0, turn, side) * mix(1.0, uFace.w, glasses);
+  if (alpha < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+
+  // SOLID. The first pass lays down slightly sunken splats, so the nose, the curls
+  // and the ears hide whatever is behind them as the head turns.
+  if (uCover > 0.0) {
+    gl_Position.z += mix(mix(0.3, 0.022, turn), 0.005, glasses);
+    if (facing < 0.12 || alpha < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = max(1.0, uCover * mix(0.4 + 0.6 * facing, 0.6, glasses));
+    vColor = vec4(1.0);
+    return;
+  }
+
+  // LIGHT. The photo's own light, exactly, from the front. As the head turns, each spot
+  // gains or loses what a lamp above left would, and the outline moves to the new edge.
+  vec3 lamp = normalize(vec3(-0.5, -0.72, 0.6));
+  float relit = max(dot(n, lamp), 0.0) - max(dot(n0, lamp), 0.0);
+  relit *= mix(0.45, 0.14, hair) * (1.0 - glasses);
+  // Slopes inside the face, under the brows above all, are not its outline and stay as the photo has them.
+  vec2 s1 = (aHome.xy - EYE1 + vec2(0.0, 12.0)) / vec2(125.0, 80.0), s2 = (aHome.xy - EYE2 + vec2(0.0, 12.0)) / vec2(125.0, 80.0);
+  float socket = max(smoothstep(1.3, 0.8, length(s1)), smoothstep(1.3, 0.8, length(s2))) * (1.0 - side) * (1.0 - hair);
+  float rim = mix(edge, pow(1.0 - clamp(facing, 0.0, 1.0), 3.0) * (1.0 - socket), turn);
+  relit *= 1.0 - socket;
+  tone = clamp(tone + mix(min(relit, 0.12), min(relit, 0.0) * 0.6, side), 0.0, 1.0);
+
+  // Shade is carried by how solid each fine grain is, not by its size.
   // On dark, grains are light on a black solid; on light, they are its shadow.
   float ink = mix(1.15 * pow(1.0 - tone, 1.6), 0.03 + 1.2 * pow(tone, 1.75), uDark);
-  ink += rim * mix(0.3, 0.75, uDark) + near * 0.4;
+  ink += rim * mix(0.3, 0.75, uDark);
+  ink = mix(ink, mix(1.0, 0.05 + 0.35 * pow(max(dot(n, lamp), 0.0), 3.0), uDark), glasses) + near * 0.4;
   float grain = fract(aSeed * 91.7);
-  ink *= (0.88 + 0.12 * sin(uTime * 1.3 + aSeed * 40.0)) * (0.7 + 0.6 * grain);
-  gl_PointSize = max(1.0, uSize * uDpr * mix(1.3, 1.0, uDark) * (0.8 + 0.5 * min(ink, 1.0)) * (0.8 + 0.4 * fract(aSeed * 37.3)));
+  ink *= (0.88 + 0.12 * sin(uTime * 1.3 + aSeed * 40.0)) * mix(0.7 + 0.6 * grain, 1.0, glasses);
+  gl_PointSize = max(1.0, uSize * persp * uDpr * mix(1.3, 1.0, uDark) * (1.0 + side * mix(0.08, 0.28, hair)) * (0.8 + 0.5 * min(ink, 1.0)) * (0.8 + 0.4 * fract(aSeed * 37.3)));
   vColor = vec4(mix(uInk, uAccent, smoothstep(0.12, 0.6, near)), clamp(ink, 0.0, 1.0) * alpha);
 }`;
 
 const FRAG = `
 precision mediump float;
 varying vec4 vColor;
+uniform mediump float uSolid;
 void main() {
+  if (uSolid > 0.5) {
+    if (length(gl_PointCoord - 0.5) > 0.5) discard;
+    gl_FragColor = vec4(0.0);
+    return;
+  }
   float a = smoothstep(0.5, 0.25, length(gl_PointCoord - 0.5)) * vColor.a;
   gl_FragColor = vec4(vColor.rgb * a, a);
 }`;
@@ -181,6 +217,67 @@ function rgb(value: string): [number, number, number] {
   return [r / 255, g / 255, b / 255];
 }
 
+/**
+ * The glasses: a Wayfarer shape, wide and heavy along the top, flared at the outer
+ * corners, tapering to a rounded bottom. They stand in front of the face, and their
+ * arms run back over the ears. Returns x, y, z and the facing direction of each dot.
+ */
+function makeGlasses(gap: number): number[] {
+  // A max() that rounds the corner where two edges meet.
+  const roundMax = (a: number, b: number, k: number) => {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.max(a, b) + h * h * k * 0.25;
+  };
+  // Distance to the edge of the frame, negative inside it. x runs outward from the nose, y runs down.
+  const edge = (px: number, y: number) => {
+    const x = Math.abs(px);
+    let lens = roundMax(y - 69, (x - 221) * 0.982 + (y - 1) * 0.19, 62);
+    lens = roundMax(lens, (x - 62) * -0.99 + (y - 4) * 0.139, 55);
+    lens = roundMax(lens, -y - 61 - 0.04 * (x - 142), 38);
+    let rim = roundMax(y - 86, (x - 247) * 0.97 + (y + 4) * 0.243, 74);
+    rim = roundMax(rim, (x - 42) * -0.987 + (y - 8) * 0.16, 58);
+    rim = roundMax(rim, -y - 85 - 0.06 * (x - 142), 14);
+    const bow = 1 - Math.min((x * x) / 2300, 1);
+    const bridge = Math.max(x - 50, -y - 72 + 7 * bow, y + 30 + 13 * bow);
+    return Math.min(Math.max(rim, -lens), bridge);
+  };
+  const out: number[] = [];
+  const cx = 442, cy = 592, front = 128, bend = 0.00105;
+  for (let y = -95; y < 92; y += gap) {
+    for (let x = -268; x < 268; x += gap) {
+      const u = x + (Math.random() - 0.5) * gap, v = y + (Math.random() - 0.5) * gap;
+      const d = edge(u, v);
+      if (d > 0) continue;
+      // Rounded edges, so they catch the light.
+      const bevel = Math.max(0, 1 + d / 7) * 0.9;
+      const gx = edge(u + 1, v) - edge(u - 1, v), gy = edge(u, v + 1) - edge(u, v - 1);
+      const g = Math.hypot(gx, gy) || 1;
+      const nx = (gx / g) * bevel + 2 * bend * u, ny = (gy / g) * bevel;
+      const l = Math.hypot(nx, ny, 1);
+      out.push(cx + u, cy + v, front - bend * u * u - 5 * bevel * bevel, nx / l, ny / l, 1 / l);
+    }
+  }
+  // Each arm: a thin upright band from the hinge to the ear.
+  const hinge = front - bend * 252 * 252;
+  for (const side of [-1, 1]) {
+    for (let t = 0; t < 1; t += gap / 400) {
+      for (let h = -13; h < 13; h += gap) {
+        const v = h + Math.random() * gap;
+        const tilt = (v / 13) * 0.7;
+        const l = Math.hypot(1, tilt);
+        out.push(cx + side * (250 + 52 * Math.min(1, t * 2.2)), cy - 60 + 26 * t + v * (1 - 0.25 * t), hinge - 400 * t, side / l, tilt / l, 0.05);
+      }
+    }
+  }
+  // Tilt with the head, and undo the perspective so they sit where the photo's face expects them.
+  for (let i = 0; i < out.length; i += 6) {
+    const x = out[i] - cx, y = out[i + 1] - cy, k = 1 - (out[i + 2] - PIVOT[2]) / 4500;
+    out[i] = PIVOT[0] + (cx + x + 0.026 * y - PIVOT[0]) * k;
+    out[i + 1] = PIVOT[1] + (cy + y - 0.026 * x - PIVOT[1]) * k;
+  }
+  return out;
+}
+
 export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): Promise<Portrait | null> {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true });
   if (!gl) return null;
@@ -190,8 +287,10 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   const response = await fetch(small ? smallUrl : largeUrl);
   if (!response.ok) return null;
   const raw = await response.arrayBuffer();
-  const count = Math.floor(raw.byteLength / 6);
-  const u8 = new Uint8Array(raw);
+  const words = new Uint32Array(raw);
+  const glasses = makeGlasses(small ? 4.2 : 2.7);
+  const extra = glasses.length / 6;
+  const count = extra + words.length / 2;
 
   const program = gl.createProgram()!;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
@@ -208,23 +307,45 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
 
-  const home = new Float32Array(count * 2);
-  const pos = new Float32Array(count * 2);
+  const home = new Float32Array(count * 3);
+  const facing = new Float32Array(count * 3);
+  const pos = new Float32Array(count * 2);     // offsets from home
   const vel = new Float32Array(count * 2);
   const seed = new Float32Array(count);
   const look = new Uint8Array(count * 4);
+  let pictured = 0;                            // dots of the front picture; the rest are for the sides
   for (let i = 0; i < count; i++) {
-    // Six bytes per dot: x and y (12 bits each), tone, plain tone, feature and rim (4 bits each).
-    const b = i * 6;
-    home[i * 2] = ((u8[b] | ((u8[b + 1] & 15) << 8)) / 4095) * SRC_W;
-    home[i * 2 + 1] = (((u8[b + 1] >> 4) | (u8[b + 2] << 4)) / 4095) * SRC_H;
-    look.set([u8[b + 3], u8[b + 4], u8[b + 5] & 15, (u8[b + 5] >> 4) * 17], i * 4);
+    if (i < extra) {
+      // The glasses come first, so they stay whole when a slow device draws fewer dots.
+      home.set(glasses.slice(i * 6, i * 6 + 3), i * 3);
+      facing.set(glasses.slice(i * 6 + 3, i * 6 + 6), i * 3);
+      look[i * 4 + 2] = GLASSES;
+    } else {
+      // Two words per dot; the layout is described in tools/build-portrait.py.
+      const a = words[(i - extra) * 2], b = words[(i - extra) * 2 + 1];
+      home[i * 3] = LOW[0] + ((a & 4095) / 4095) * SPAN[0];
+      home[i * 3 + 1] = LOW[1] + (((a >>> 12) & 4095) / 4095) * SPAN[1];
+      home[i * 3 + 2] = LOW[2] + ((b & 1023) / 1023) * SPAN[2];
+      // Octahedral: a direction folded into two numbers.
+      let x = (((b >>> 10) & 63) / 63) * 2 - 1, y = (((b >>> 16) & 63) / 63) * 2 - 1;
+      const z = 1 - Math.abs(x) - Math.abs(y);
+      if (z < 0) [x, y] = [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)];
+      const l = Math.hypot(x, y, z);
+      facing[i * 3] = x / l;
+      facing[i * 3 + 1] = y / l;
+      facing[i * 3 + 2] = z / l;
+      look[i * 4] = a >>> 24;
+      look[i * 4 + 1] = ((b >>> 22) & 15) * 17;
+      look[i * 4 + 2] = b >>> 30;
+      look[i * 4 + 3] = ((b >>> 26) & 15) * 17;
+      if (look[i * 4 + 3]) pictured++;
+    }
     seed[i] = Math.random();
     // Arrive as loose dust and assemble.
     const a = Math.random() * Math.PI * 2;
     const d = motion.matches ? 0 : 150 + Math.random() * 500;
-    pos[i * 2] = home[i * 2] + Math.cos(a) * d;
-    pos[i * 2 + 1] = home[i * 2 + 1] + Math.sin(a) * d;
+    pos[i * 2] = Math.cos(a) * d;
+    pos[i * 2 + 1] = Math.sin(a) * d;
   }
 
   const attribute = (name: string, data: BufferSource, size: number, type: number, normal: boolean, usage: number) => {
@@ -236,18 +357,21 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     gl.vertexAttribPointer(at, size, type, normal, 0, 0);
     return buffer;
   };
-  attribute('aHome', home, 2, gl.FLOAT, false, gl.STATIC_DRAW);
+  attribute('aHome', home, 3, gl.FLOAT, false, gl.STATIC_DRAW);
+  attribute('aNor', facing, 3, gl.FLOAT, false, gl.STATIC_DRAW);
   attribute('aLook', look, 4, gl.UNSIGNED_BYTE, true, gl.STATIC_DRAW);
   attribute('aSeed', seed, 1, gl.FLOAT, false, gl.STATIC_DRAW);
   const posBuffer = attribute('aPos', pos, 2, gl.FLOAT, false, gl.DYNAMIC_DRAW);
   const u = (name: string) => gl.getUniformLocation(program, name);
   const at = {
     canvas: u('uCanvas'), origin: u('uOrigin'), scale: u('uScale'), dpr: u('uDpr'), time: u('uTime'), size: u('uSize'),
-    gaze: u('uGaze'), pointer: u('uPointer'), reach: u('uReach'), face: u('uFace'),
+    gaze: u('uGaze'), pointer: u('uPointer'), reach: u('uReach'), cover: u('uCover'), solid: u('uSolid'), face: u('uFace'),
     dark: u('uDark'), ink: u('uInk'), accent: u('uAccent'),
   };
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
 
   // Face options, eased so a change is a movement and not a cut.
   let face: Face = { ...initial };
@@ -264,6 +388,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   let time = 0, blinkAt = 3, gazeX = 0, gazeY = 0;
   let px = 0, py = 0, touching = false;       // the cursor
   let mouseX = 0, mouseY = 0, presence = 0;   // the same in window pixels, and how strongly it acts
+  let still = 1, sway = 0;                    // seconds since the last movement, and how far into the sway
   let reach = 0.35;                           // how wide the cursor opens the dots
   let moved = true;                           // the dots need sending to the GPU
   let awake = 6;                              // seconds the springs still need to run
@@ -292,14 +417,16 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     const blink = time > blinkAt ? Math.sin(Math.min(1, (time - blinkAt) / 0.2) * Math.PI) : 0;
     if (time > blinkAt + 0.2) blinkAt = time + 2.5 + Math.random() * 4;
     gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(at.canvas, width, height);
     gl.uniform2f(at.origin, ox, oy);
     gl.uniform1f(at.scale, scale);
     gl.uniform1f(at.dpr, dpr);
     gl.uniform1f(at.time, motion.matches ? 0 : time);
     // Dot size follows the spacing, so the picture keeps its weight at any size.
-    gl.uniform1f(at.size, Math.sqrt(600000 / drawn) * scale * 1.1);
+    const spacing = Math.sqrt((600000 * (count - extra)) / (pictured * (drawn - extra))) * scale;
+    gl.uniform1f(at.size, spacing * 1.1);
     gl.uniform2f(at.gaze, gazeX, gazeY);
     gl.uniform3f(at.pointer, px, py, presence);
     gl.uniform1f(at.reach, reach);
@@ -307,13 +434,26 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
     if (moved) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
     moved = false;
+    // First the solid head, into the depth buffer only. Then the dots that it does not hide.
+    gl.colorMask(false, false, false, false);
+    gl.uniform1f(at.cover, spacing * dpr * 2.6);
+    gl.uniform1f(at.solid, 1);
+    gl.drawArrays(gl.POINTS, 0, drawn);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(false);
+    gl.uniform1f(at.cover, 0);
+    gl.uniform1f(at.solid, 0);
     gl.drawArrays(gl.POINTS, 0, drawn);
   };
 
   // A coarse map of where the head is, to tell how much of it is under the cursor.
-  const CELL = 24, COLS = Math.ceil(SRC_W / CELL) + 1;
-  const filled = new Uint8Array(COLS * (Math.ceil(SRC_H / CELL) + 1));
-  for (let i = 0; i < count; i++) filled[Math.floor(home[i * 2 + 1] / CELL) * COLS + Math.floor(home[i * 2] / CELL)] = 1;
+  const CELL = 24, COLS = 64, ROWS = 64, EDGE = 10;     // EDGE: empty cells left of and above zero
+  const filled = new Uint8Array(COLS * ROWS);
+  const cell = (x: number, y: number) => {
+    const cx = Math.floor(x / CELL) + EDGE, cy = Math.floor(y / CELL) + EDGE;
+    return cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS ? -1 : cy * COLS + cx;
+  };
+  for (let i = extra; i < count; i++) if (look[i * 4 + 3]) filled[cell(home[i * 3], home[i * 3 + 1])] = 1;
   /** 0 off the head, about 0.5 on its border, 1 well inside. */
   const cover = (x: number, y: number) => {
     let hit = 0, all = 0;
@@ -321,8 +461,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
       for (let dx = -192; dx <= 192; dx += CELL) {
         if (dx * dx + dy * dy > 36864) continue;
         all++;
-        const cx = Math.floor((x + dx) / CELL), cy = Math.floor((y + dy) / CELL);
-        if (cx >= 0 && cx < COLS && cy >= 0) hit += filled[cy * COLS + cx] || 0;
+        hit += filled[cell(x + dx, y + dy)] || 0;
       }
     }
     return hit / all;
@@ -342,12 +481,12 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
       for (let i = 0; i < count; i++) {
         const x = i * 2, y = x + 1;
         const k = (26 + seed[i] * 34) * dt;
-        vel[x] = (vel[x] + (home[x] - pos[x]) * k) * damp;
-        vel[y] = (vel[y] + (home[y] - pos[y]) * k) * damp;
+        vel[x] = (vel[x] - pos[x] * k) * damp;
+        vel[y] = (vel[y] - pos[y] * k) * damp;
         pos[x] += vel[x] * dt;
         pos[y] += vel[y] * dt;
       }
-      if (awake <= 0) { pos.set(home); vel.fill(0); }
+      if (awake <= 0) { pos.fill(0); vel.fill(0); }
       moved = true;
     }
     const goal = targets();
@@ -360,17 +499,21 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     // Smaller and gentler toward the border. The outline sits behind the turning point, so it moves against the turn.
     const c = Math.max(0, Math.min(1, (cover(px + 120 * Math.sin(gazeX), py + 120 * Math.sin(gazeY)) - 0.5) / 0.5));
     reach += (0.35 + 0.45 * c * c - reach) * Math.min(1, dt * 10);
-    // The head follows more slowly, and faces forward again once the cursor has left.
+    // The head follows more slowly, and starts to sway once the cursor has rested or left.
     const lazy = Math.min(1, dt * 3.5);
-    gazeX += ((touching ? 0.46 * Math.tanh((px - 456) / 700) : 0) - gazeX) * lazy;
-    gazeY += ((touching ? 0.3 * Math.tanh((py - 590) / 700) : 0) - gazeY) * lazy;
+    still += dt;
+    sway += (+(still > REST) - sway) * Math.min(1, dt * 0.9);
+    const lookX = touching ? YAW * Math.tanh((px - 456) / 700) : 0;
+    const lookY = touching ? PITCH * Math.tanh((py - 590) / 700) : 0;
+    gazeX += (lookX + (0.2 * Math.sin(time * 0.42) - lookX) * sway - gazeX) * lazy;
+    gazeY += (lookY + (0.05 * Math.sin(time * 0.27) - lookY) * sway - gazeY) * lazy;
   };
 
   let raf = 0, last = 0, slow = 0, frames = 0, visible = true;
   const tick = (t: number) => {
     const gap = t - last;
     last = t;
-    const dt = Math.min(0.033, gap / 1000);
+    const dt = Math.max(0, Math.min(0.033, gap / 1000));
     time += dt;
     step(dt);
     draw();
@@ -388,7 +531,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     raf = 0;
     if (motion.matches) {
       Object.assign(now, targets());
-      pos.set(home);
+      pos.fill(0);
       vel.fill(0);
       moved = true;
       awake = presence = gazeX = gazeY = 0;
@@ -403,7 +546,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     if (motion.matches) return;
     awake = 6;
     for (let i = 0; i < count; i++) {
-      const dx = home[i * 2] - cx, dy = home[i * 2 + 1] - cy;
+      const dx = home[i * 3] - cx, dy = home[i * 3 + 1] - cy;
       const d = Math.hypot(dx, dy) + 1;
       const kick = force * (0.4 + seed[i] * 1.2) * Math.exp(-d / 900);
       const turn = (Math.random() - 0.5) * 1.6;
@@ -414,7 +557,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   };
 
   // Listen on the window so the face looks at the cursor anywhere on the page.
-  addEventListener('pointermove', (e) => { mouseX = e.clientX; mouseY = e.clientY; touching = true; }, { passive: true });
+  addEventListener('pointermove', (e) => { mouseX = e.clientX; mouseY = e.clientY; touching = true; still = 0; }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { touching = false; });
   for (const end of ['pointerup', 'pointercancel'] as const) {
     addEventListener(end, (e) => { if (e.pointerType !== 'mouse') touching = false; }, { passive: true });
