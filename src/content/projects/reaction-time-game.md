@@ -14,6 +14,7 @@ skills:
   - Resistor selection
   - Wokwi simulation
   - Breadboard prototyping
+video: Demo video to come
 links:
   - label: Open the simulation in Wokwi
     url: https://wokwi.com/projects/484424427900768257

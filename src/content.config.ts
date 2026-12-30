@@ -12,6 +12,9 @@ const projects = defineCollection({
     coverAlt: z.string().optional(),
     date: z.string().optional(),
     kind: z.string().optional(),
+    role: z.string().optional(),
+    /** Text for a placeholder until the video exists. */
+    video: z.string().optional(),
     skills: z.array(z.string()).default([]),
     links: z.array(z.object({ label: z.string(), url: z.url() })).default([]),
     /** Upcoming work: labelled "In progress", with no page of its own. */
