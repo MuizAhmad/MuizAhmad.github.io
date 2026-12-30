@@ -6,10 +6,13 @@ Only the dots are written to the site. The scan and the photo are never copied.
 Needs numpy and opencv-python. The outlines, landmarks and trims fit this scan and this photo; re-measure for new ones.
 
 Where things come from
-  the picture    the photo. Seen from the front, the portrait is the photo's dots and nothing else.
+  the picture    the photo. It supplies the face and the front of the hair.
   the depth      the scan. Every photo dot is given its distance and facing direction from the scan, seen through the
                  photo's own camera. Curls scan badly, so the hair is a smoothed volume with the photo's curls in relief.
-  the sides      extra dots from the scan, for what the photo cannot see. The page shows them only as the head turns.
+  the sides      extra dots from the scan (ears, sideburns, stubble, jaw), in the scan's own shades matched to the photo.
+                 They fill the surface only where the photo's dots leave room, so both together are evenly spaced.
+                 Some are only for the bald head, and the page hides them otherwise.
+  the solid      solid.bin: a coarse mesh of the head, slightly shrunk. Never seen; it hides the dots on the far side.
 
 Each dot is 8 bytes, two little-endian 32-bit words, lowest bits first:
   x 12, y 12, tone 8  |  z 10, normal 6 + 6 (octahedral), plain tone 4, rim 4, feature 2
@@ -24,7 +27,7 @@ import cv2
 import numpy as np
 
 scan, photo, *rest = sys.argv[1:]
-SIZES = {'small': (30000, 8000), 'large': (90000, 24000)}      # photo dots at most, side dots
+SIZES = {'small': 30000, 'large': 90000}      # photo dots at most; the sides get as many as match them
 only = rest.pop(0) if rest and rest[0] in SIZES else None
 preview = rest[0] if rest else None
 BASE, HAIR, EYES, HAIRLINE = range(4)
@@ -262,7 +265,7 @@ def on_skull(p):
 
 # Where hair ends along the side of the head: over the temple, down the sideburn, over the ear.
 side_z = [-600, -480, -400, -300, -235, -200, -140, -60, 0]
-side_y = [660, 620, 598, 612, 660, 600, 520, 450, 400]
+side_y = [600, 590, 575, 560, 575, 560, 500, 440, 400]
 deep, deeper = distance(~hair) > 42, distance(~hair) > 110
 def is_hair(p, mask=hair, under=0):
     """True where a point is covered by hair. Skin runs on a little way under it, so no gap shows as the head turns."""
@@ -357,6 +360,29 @@ middle = G[F].mean(1)
 near = (middle[:, 0] > 40) & (middle[:, 0] < 900) & (middle[:, 1] > 310) & (middle[:, 1] < 1100) & (middle[:, 2] > -520)
 HEAD = F[near]
 
+def scan_skin(p, shade):
+    """Which scan points are skin to keep: no neck, wall, fringe or inside of the head."""
+    x, y, z = p.T
+    right = x > 452
+    jaw = np.where(right, np.interp(z, [-420, -330, -290, -250, -200, -130, -60, 60], [800, 806, 850, 925, 992, 1040, 1062, 1075]),
+                   np.interp(z, [-500, -400, -330, -300, -260, -200, -120, 0, 60], [806, 816, 822, 880, 948, 1008, 1048, 1066, 1075]))
+    temple = (np.abs(x - 452) > 235) & (y > 428 + 16 * np.sin(x / 13)) & (z < np.where(x > 840, -20, 40))     # the scan's side hair runs on under the hair volume
+    whole_ear = in_ear(p)
+    keep = (y < jaw) & (~is_hair(p, deep, 75) | temple & (z > -230))
+    keep &= ~((y < 470) & (z > -60) & fringe(p) & ~temple)   # the scan's own fringe
+    keep &= ~((z < -250) & (np.abs(x - 452) < 262))                     # inside or behind the head
+    keep &= ~((shade > 165) & (z < -200)) & ~((z < -400) & (y < 610))   # wall
+    keep &= ~((z < np.where(right, -385, -300)) & ~whole_ear)           # behind the ears
+    return keep | whole_ear & (np.abs(x - 452) > 240) & (shade < 190)
+
+def hair_there(outer):
+    """Which points of the hair volume are hair."""
+    front = look(cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9))), to_photo(outer)) > 0.5
+    front &= outer[:, 1] < np.interp(outer[:, 2], side_z, side_y) + 60 + 25 * np.sin(outer[:, 2] / 9)
+    beside = outer[:, 1] < np.interp(outer[:, 2], side_z, side_y) + 30 + 10 * np.sin(outer[:, 2] / 9) + 6 * np.sin(outer[:, 2] / 4.1)
+    wide = np.abs(outer[:, 0] - 452) > 235                 # the front and side hair overlap here, so no slit opens between them
+    return np.where(outer[:, 2] > -75, front | (((outer[:, 2] < -20) | (wide & (outer[:, 2] < 60))) & beside) | (outer[:, 1] < 200), beside) & (outer[:, 2] > -500)
+
 def candidates(n):
     """Far more points than needed, each with everything a dot stores, plus how tightly to pack it."""
     # Skin, from the scan.
@@ -365,16 +391,7 @@ def candidates(n):
     near = (p[:, 0] > 60) & (p[:, 0] < 880) & (p[:, 1] > 330) & (p[:, 1] < 1080) & (p[:, 2] > -500)
     f, w, p = f[near], w[near], p[near]
     m, shade = unit(mix(N, HEAD, f, w)), texel(mix(UV, HEAD, f, w))
-    x, y, z = p.T
-    jaw = np.interp(z, [-480, -400, -340, -290, -200, -60, 60], [800, 845, 850, 905, 985, 1062, 1075])
-    temple = (np.abs(x - 452) > 235) & (y > 428 + 16 * np.sin(x / 13)) & (z < np.where(x > 840, -20, 40))     # the scan's side hair runs on under the hair volume
-    keep = (y < jaw) & (~is_hair(p, deep, 75) | temple & (z > -230))
-    keep &= ~((y < 470) & (z > -60) & fringe(p) & ~temple)   # the scan's own fringe
-    keep &= ~((z < -250) & (np.abs(x - 452) < 262))                     # inside or behind the head
-    keep &= ~((shade > 165) & (z < -200)) & ~((z < -400) & (y < 610))   # wall
-    keep &= ~((x > 452) & (y < np.interp(z, [-480, -400, -330, -300, -290], [700, 665, 625, 590, 0])))   # a scrap behind one ear
-    loose = np.clip((jaw - y) / 45, 0.0, 1)
-    keep &= rng.random(len(p)) < 0.15 + 0.85 * loose
+    keep = scan_skin(p, shade)
     scanned = (p[keep], m[keep], shade[keep])
     # Skin the scan's fringe covered but the photo shows, from the skull.
     f, w = sprinkle(ball, ball_faces, int(n * 4))
@@ -412,11 +429,7 @@ def candidates(n):
     f, w = sprinkle(shell, ball_faces, int(n * 9))
     d = unit(mix(shell, ball_faces, f, w) - SKULL)
     outer = SKULL + d * lookup(hair_r, *polar(d))[:, None]
-    front = look(cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9))), to_photo(outer)) > 0.5
-    front &= outer[:, 1] < np.interp(outer[:, 2], side_z, side_y) + 60 + 25 * np.sin(outer[:, 2] / 9)
-    beside = outer[:, 1] < np.interp(outer[:, 2], side_z, side_y) + 42 + 14 * np.sin(outer[:, 2] / 9) + 40 * np.exp(-((outer[:, 2] + 165) / 40) ** 2)
-    wide = np.abs(outer[:, 0] - 452) > 235                 # the front and side hair overlap here, so no slit opens between them
-    d = d[np.where(outer[:, 2] > -75, front | (((outer[:, 2] < -20) | (wide & (outer[:, 2] < 60))) & beside) | (outer[:, 1] < 200), beside) & (outer[:, 2] > -500)]
+    d = d[hair_there(outer)]
     base, s2, h = hair_surface(d)
     a = unit(np.cross(d, [0.31, 0.17, 0.93])); b = np.cross(d, a)
     e = 0.011
@@ -430,7 +443,8 @@ def candidates(n):
     P = np.vstack([p, h]); M = np.vstack([m, hn])
     # Dots are spaced for the front view, with enough on the sides to turn the head.
     pack = np.r_[pack, np.full(len(h), 0.75)] * (0.42 + 0.58 * np.clip(M[:, 2], 0, 1))
-    return (P, M, np.r_[skin_tone, strand], np.r_[plain_tone, np.full(len(h), 0.5)], np.r_[kind, np.full(len(h), HAIR)], pack)
+    return (P, M, np.r_[skin_tone, strand], np.r_[plain_tone, np.full(len(h), 0.5)], np.r_[kind, np.full(len(h), HAIR)],
+            np.r_[in_ear(p) & (shade >= 0), np.zeros(len(h), bool)], np.r_[shade, np.full(len(h), -1.)])
 
 ball = SKULL + dirs * skull_r.reshape(-1, 1)
 shell = SKULL + dirs * hair_r.reshape(-1, 1)
@@ -467,37 +481,6 @@ def brow_line(q):
     x, y = q[:, 0], q[:, 1]
     q = np.stack([x, y, read(front_z, x, y)], 1)
     return q, unit(np.stack([-read(slope_x, x, y), -read(slope_y, x, y), np.ones(len(q))], 1))
-
-SPACING = 862                              # a first guess; a good one saves a pass
-def spread(P, pack, target):
-    """Pick evenly spaced points, closer together where pack is higher. Finds the spacing that gives the target."""
-    def pick(gap):
-        radius = gap / np.sqrt(pack)
-        size = radius.max()
-        cells, kept = {}, []
-        keys = np.floor(P / size).astype(int)
-        for i, (x, y, z, r2, a, b, c) in enumerate(zip(*P.T.tolist(), (radius ** 2).tolist(), *keys.T.tolist())):
-            clash = False
-            for u in (a - 1, a, a + 1):
-                for v in (b - 1, b, b + 1):
-                    for w in (c - 1, c, c + 1):
-                        for (x1, y1, z1) in cells.get((u, v, w), ()):
-                            if (x - x1) ** 2 + (y - y1) ** 2 + (z - z1) ** 2 < r2:
-                                clash = True; break
-                        if clash: break
-                    if clash: break
-                if clash: break
-            if not clash:
-                cells.setdefault((a, b, c), []).append((x, y, z))
-                kept.append(i)
-        return kept
-    gap = SPACING / np.sqrt(target)
-    for _ in range(4):
-        kept = pick(gap)
-        if target <= len(kept) < 1.02 * target: break
-        print('  spacing', round(gap * np.sqrt(target)), 'gave', len(kept))
-        gap *= np.sqrt(len(kept) / (1.01 * target))
-    return np.array(kept)
 
 # ---------------------------------------------------------------- the photo's dots, given depth
 
@@ -544,7 +527,7 @@ by_label = np.zeros(nearest.max() + 1, np.float32)
 by_label[nearest[inner]] = soft_skin[inner]
 level = blur(by_label[nearest], 6)
 
-YAW, PITCH = 0.38, 0.22                            # how far the page turns the head
+YAW, PITCH = 0.11, 0.11                            # the page turns the head up to 0.087 (5 degrees) any way; a little to spare
 def comes_into_view(P, M, solid):
     """Which points can be seen at some allowed turn of the head. solid: everything that can hide them."""
     seen = np.zeros(len(P), bool)
@@ -565,76 +548,37 @@ def comes_into_view(P, M, solid):
             seen |= (facing > 0.03) & (z > front[cell] - 28)
     return seen
 
-def scatter(name, photo_target, side_target):
-    P, M, scan_tone, _, kind, _ = candidates(88000)
-    curl = kind == HAIR
-    P, M = as_seen(P, M, curl)
-    skin_maps, hair_maps = depth_maps(P[~curl], M[~curl]), depth_maps(P[curl], M[curl])
-    ear = lambda p: (np.abs(p[:, 0] - 442) > 240) & (p[:, 1] > 530) & (p[:, 2] < -170)
-    # The picture.
-    x, y = photo_dots(photo_target)
-    iy, ix = y.astype(int), x.astype(int)
-    is_curl = feature[iy, ix] == HAIR
-    z, nx, ny, nz = (np.where(is_curl, read(h, x, y), read(k, x, y)) for h, k in zip(hair_maps, skin_maps))
-    n = unit(np.stack([nx, ny, np.maximum(nz, 0.16)], 1))
-    # Near the outline, plain skin remembers the shade further in, for when the head turns and it is no longer an outline.
-    calm = np.where((feature[iy, ix] == BASE) & face[iy, ix], level[iy, ix], plain[iy, ix])
-    picture = (np.stack([x, y, z], 1), n, tone[iy, ix], calm, feature[iy, ix], np.maximum(rim[iy, ix] * 15, 1))
-    # The sides: whatever faces away from the photo, or lies behind something in it.
-    inside = (P[:, 0] >= 0) & (P[:, 0] < W) & (P[:, 1] >= 0) & (P[:, 1] < H)
-    px_, py_ = P[:, 0].clip(0, W - 1).astype(int), P[:, 1].clip(0, H - 1).astype(int)
-    shown = inside & grow(mask, 2)[py_, px_]
-    depth = np.where(hair, hair_maps[0], skin_maps[0])[py_, px_]
-    step = distance(cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3))) > 0)      # only near the hairline can it come into view
-    behind = shown & (P[:, 2] < depth - np.where(curl, 24, 9)) & (step[py_, px_] < 100)
-    under_hair = shown & ~curl & hair[py_, px_] & (step[py_, px_] < 100)      # skin the photo shows as hair
-    P[under_hair, 2] = np.minimum(P[under_hair, 2], depth[under_hair] - 6)
-    away = M[:, 2] < np.where(curl | (np.abs(P[:, 0] - 442) < 190), 0.14, 0.5)      # steep skin has few photo dots, and spreads out as it turns into view
-    outside = ~shown & (M[:, 2] > 0)                 # past the photo's outline, such as the ear it hides
-    use = np.nonzero((behind & ((M[:, 2] > 0.3) | ~curl)) | (away & (M[:, 2] > -0.75)) | outside | under_hair)[0]
-    spare = curl[use] & (rng.random(len(use)) < 0.06)      # hidden in the hair, but needed on the bald head
-    use = use[spare | comes_into_view(place(P[use]), M[use], np.vstack([place(picture[0]), place(P[use][M[use, 2] > 0.1])]))]
-    print(name, len(use), 'side candidates come into view')
-    use = rng.permutation(use)
-    use = use[spread(P[use], np.where(ear(P[use]), 2.6, np.where((away | outside)[use], 1.5, 1)), side_target)[:side_target]]
-    q = P[use]
-    # Continue the picture's own shades around the corner, with the finer detail of the scan's texture.
-    qx, qy = q[:, 0].clip(0, W - 1).astype(int), q[:, 1].clip(0, H - 1).astype(int)
-    texture_here = scan_tone[use] - 0.46
-    row = level[qy, qx] + 0.35 * texture_here
-    # An ear reads by its folds: the scan's texture, deepened by its shape.
-    ears = ear(q) & ~curl[use]
-    lit = M[use] @ unit(np.array([-0.35, -0.45, 0.8]))
-    for one in (ears & (q[:, 0] < 442), ears & (q[:, 0] > 442)):
-        fold_ = texture_here[one] - np.median(texture_here[one])
-        row[one] = 0.36 + 1.5 * fold_ + 0.45 * (lit[one] - np.median(lit[one]))
-    row = np.where(inner[qy, qx], tone[qy, qx], row).clip(0.05, 0.85)
-    c_use = curl[use]
-    burn = (kind[use] == HAIRLINE) & ~inner[qy, qx]
-    row = np.where(burn, (row + 0.45 * texture_here).clip(0.1, 0.8), row)       # sideburns, thinning into the skin
-    s_tone = np.where(c_use, 0.03 + 0.28 * np.clip(scan_tone[use] - 0.3, 0, 1), row)
-    sides = (q, M[use], s_tone, np.where(c_use | burn, 0.62, row), np.where(curl[use], HAIR, np.where(kind[use] == HAIRLINE, HAIRLINE, BASE)), np.zeros(len(use)))
-    # Along the hairline the depth jumps from one dot to the next. A wall of dots joins the two, so no gap opens as the head turns.
-    solid = np.where(hair, hair_maps[0], skin_maps[0]).astype(np.float32)
-    high, low = cv2.dilate(solid, np.ones((3, 3))), cv2.erode(solid, np.ones((3, 3)))
-    wall = cv2.erode(mask.astype(np.uint8), np.ones((5, 5))) > 0
-    wall &= (step < 1.5) & (high - low > 6)
-    wy, wx = np.nonzero(wall)
-    rise = (high - low)[wy, wx]
-    chance = rise * photo_target / 90000 / np.where(skin_maps[0] > hair_maps[0], 45, 110)[wy, wx]
-    many = np.floor(chance + rng.random(len(rise))).astype(int)
-    wy, wx, rise = (np.repeat(a, many) for a in (wy, wx, rise))
-    fall = [blur(cv2.Sobel(np.where(mask, solid, 0).astype(np.float32), cv2.CV_32F, *o), 4)[wy, wx] for o in ((1, 0), (0, 1))]
-    wn = unit(np.stack([-fall[0], -fall[1], 0.8 * np.hypot(*fall) + 1e-6], 1))
-    skin_near = skin_maps[0][wy, wx] > hair_maps[0][wy, wx]
-    height = low[wy, wx] + rng.random(len(rise)) * rise
-    joins = (np.stack([wx + rng.random(len(wx)) * 2 - 0.5, wy + rng.random(len(wy)) * 2 - 0.5, height], 1), wn,
-             np.where(skin_near, level[wy, wx], 0.05 + 0.3 * rng.random(len(wx)) ** 2), np.where(skin_near, level[wy, wx], 0.62), np.where(skin_near, BASE, HAIR), np.zeros(len(wx)))
-    print(name, len(wx), 'dots along the hairline')
-    P, M, shade, under_, kind, edge_ = (np.concatenate(p) for p in zip(picture, sides, joins))
-    # The page draws only the first dots on slow devices, so the order must be random.
-    mixed = rng.permutation(len(P))
-    P, M, shade, under_, kind, edge_ = (a[mixed] for a in (place(P), M, shade, under_, kind, edge_))
+# The ears, outlined on the scan from the side: depth and height. One for each side of the head.
+EARS = [np.array(e, np.float32) for e in (
+    [(-222, 700), (-240, 610), (-285, 566), (-340, 580), (-385, 640), (-375, 710), (-345, 775), (-300, 810), (-262, 800), (-236, 750)],
+    [(-284, 720), (-295, 640), (-325, 605), (-375, 584), (-440, 582), (-490, 615), (-492, 665), (-455, 735), (-405, 800), (-340, 822), (-298, 800)])]
+def in_ear(G_):
+    """Which scan points belong to an ear."""
+    out = np.zeros(len(G_), bool)
+    for one, outline in zip((G_[:, 0] > 452, G_[:, 0] < 452), EARS):
+        m = np.zeros((1200, 1200), np.uint8)
+        cv2.fillPoly(m, [np.round(outline + (700, 0)).astype(np.int32)], 1)
+        out |= one & (m[G_[:, 1].astype(int).clip(0, 1199), (G_[:, 2] + 700).astype(int).clip(0, 1199)] > 0)
+    return out
+
+def fill(placed, new, gap):
+    """Add the new points that keep their own gap from everything already there, so both together are evenly spaced."""
+    size = gap.max()
+    cells, kept = {}, []
+    for p in placed.tolist():
+        cells.setdefault((int(p[0] // size), int(p[1] // size), int(p[2] // size)), []).append(p)
+    around = [(a, b, c) for a in (0, -1, 1) for b in (0, -1, 1) for c in (0, -1, 1)]
+    for i, (p, r2) in enumerate(zip(new.tolist(), (gap ** 2).tolist())):
+        a, b, c = int(p[0] // size), int(p[1] // size), int(p[2] // size)
+        for da, db, dc in around:
+            near = cells.get((a + da, b + db, c + dc))
+            if near and any((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 < r2 for q in near): break
+        else:
+            cells.setdefault((a, b, c), []).append(p)
+            kept.append(i)
+    return np.array(kept, int)
+
+def pack_words(P, M, shade, under_, kind, edge_):
     whole = lambda a, top: np.floor(np.clip(a, 0, 1) * top + 0.5).astype(np.uint32)
     grainy = lambda a, top: np.floor(np.clip(a, 0, 1) * top + rng.random(len(a))).clip(0, top).astype(np.uint32)
     x, y, z = ((P - LOW) / SPAN).T
@@ -642,15 +586,205 @@ def scatter(name, photo_target, side_target):
     flip = o[:, 2] < 0
     ox, oy = o[:, 0].copy(), o[:, 1].copy()
     ox[flip], oy[flip] = ((1 - np.abs(o[:, 1])) * np.where(o[:, 0] < 0, -1, 1))[flip], ((1 - np.abs(o[:, 0])) * np.where(o[:, 1] < 0, -1, 1))[flip]
-    words = np.stack([whole(x, 4095) | whole(y, 4095) << 12 | whole(shade, 255) << 24,
-                      whole(z, 1023) | whole(ox / 2 + 0.5, 63) << 10 | whole(oy / 2 + 0.5, 63) << 16
-                      | grainy(under_, 15) << 22 | np.round(edge_).astype(np.uint32) << 26 | kind.astype(np.uint32) << 30], 1)
-    words.astype('<u4').tofile(f'src/assets/portrait/{name}.bin')
-    print(name, len(picture[0]), 'photo dots +', len(words) - len(picture[0]), 'side dots,', words.nbytes // 1024, 'KB; box', P.min(0).round(), P.max(0).round())
-    if preview:
-        view = lambda a: cv2.normalize(a, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-        z = np.where(hair, hair_maps[0], skin_maps[0]).clip(-350, 170) * mask + -350 * ~mask
-        cv2.imwrite(f'{preview}/depth.png', np.hstack([view(z), (np.where(hair, hair_maps[3], skin_maps[3]).clip(0, 1) * mask * 255).astype(np.uint8)]))
+    return np.stack([whole(x, 4095) | whole(y, 4095) << 12 | whole(shade, 255) << 24,
+                     whole(z, 1023) | whole(ox / 2 + 0.5, 63) << 10 | whole(oy / 2 + 0.5, 63) << 16
+                     | grainy(under_, 15) << 22 | np.round(edge_).astype(np.uint32) << 26 | np.asarray(kind).astype(np.uint32) << 30], 1).astype('<u4')
 
-for name in [only] if only else SIZES:
-    scatter(name, *SIZES[name])
+# ---------------------------------------------------------------- the surface, seen by the photo's camera
+
+S_P, S_M, S_tone, _, S_kind, S_ear, S_shade = candidates(150000)
+S_curl = S_kind == HAIR
+S_P, S_M = as_seen(S_P, S_M, S_curl)
+skin_maps, hair_maps = depth_maps(S_P[~S_curl & ~S_ear], S_M[~S_curl & ~S_ear]), depth_maps(S_P[S_curl], S_M[S_curl])
+# Hair lies on the skin. Where the scanned skin came out in front of the hair, bring the hair forward.
+bare = np.zeros((H, W))
+u_ = ~S_curl & (S_P[:, 0] >= 0) & (S_P[:, 0] < W) & (S_P[:, 1] >= 0) & (S_P[:, 1] < H) & (S_M[:, 2] > 0.05)
+np.add.at(bare, (S_P[u_, 1].astype(int), S_P[u_, 0].astype(int)), 1)
+near_skin = np.clip(blur(bare > 0, 5) * 4, 0, 1)
+lift_ = np.maximum(skin_maps[0] + 8 - hair_maps[0], 0) * near_skin * hair
+hair_maps[0] = np.maximum(hair_maps[0], hair_maps[0] + np.maximum(blur(lift_, 3), lift_)).astype(np.float32)
+FRONT = np.where(hair, hair_maps[0], skin_maps[0]).astype(np.float32)
+photo_ear = grow(ear, 3) & ~face & ~hair
+drawn = mask & ~photo_ear                          # the ears are the scan's, whole, so they turn as one piece
+step = distance(cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3))) > 0)      # pixels from the hairline
+
+# The scan's own shades (sideburns, stubble, folds of the ears), matched to the photo where both show the same skin.
+sx, sy = S_P[:, 0].clip(0, W - 1).astype(int), S_P[:, 1].clip(0, H - 1).astype(int)
+within = (S_P[:, 0] >= 0) & (S_P[:, 0] < W) & (S_P[:, 1] >= 0) & (S_P[:, 1] < H)
+on_front = within & ~S_curl & ~S_ear & (S_P[:, 2] > skin_maps[0][sy, sx] - 20) & (S_M[:, 2] > 0.1)
+total, hits = np.zeros((H, W)), np.zeros((H, W))
+real = on_front & (S_shade >= 0)
+np.add.at(total, (sy[real], sx[real]), S_shade[real]); np.add.at(hits, (sy[real], sx[real]), 1)
+scan_grey = (blur(total, 2) + 1e-4 * blur(total, 9)) / (blur(hits, 2) + 1e-4 * blur(hits, 9) + 1e-9)
+both = inner & (blur(hits, 2) > 0.05)
+levels = np.linspace(1, 99, 30)
+from_grey, to_tone = np.percentile(scan_grey[both], levels), np.percentile(blur(tone, 2)[both], levels)
+def matched(grey_):
+    return np.interp(grey_, from_grey, to_tone, left=None) - np.clip(from_grey[0] - grey_, 0, 60) * 0.002
+miss = tone - matched(scan_grey)
+shift = blur(miss * both, 14) / (blur(both, 14) + 1e-3)
+by_label[:] = 0
+by_label[nearest[inner]] = shift[inner]
+shift, beyond = blur(by_label[nearest], 10), distance(inner)
+def side_shade(x, y, grey_):
+    """The shade of skin the photo does not show well: the scan's, eased into the photo's at the join."""
+    ix, iy = x.clip(0, W - 1).astype(int), y.clip(0, H - 1).astype(int)
+    off = np.hypot(beyond[iy, ix], np.hypot(x - ix, y - iy))
+    return (matched(grey_) + shift[iy, ix] * np.exp(-off / 90)).clip(0.04, 0.9)
+edge_shade = side_shade(xx.ravel(), yy.ravel(), scan_grey.ravel()).reshape(H, W)
+
+def scatter(name, photo_target):
+    # The picture.
+    x, y = photo_dots(photo_target)
+    here = drawn[y.astype(int), x.astype(int)]
+    x, y = x[here], y[here]
+    iy, ix = y.astype(int), x.astype(int)
+    is_curl = feature[iy, ix] == HAIR
+    z, nx, ny, nz = (np.where(is_curl, read(h, x, y), read(k, x, y)) for h, k in zip(hair_maps, skin_maps))
+    n = unit(np.stack([nx, ny, np.maximum(nz, 0.16)], 1))
+    calm = np.where((feature[iy, ix] == BASE) & face[iy, ix], edge_shade[iy, ix], plain[iy, ix])
+    picture = (np.stack([x, y, z], 1), n, tone[iy, ix], calm, feature[iy, ix], np.maximum(rim[iy, ix] * 15, 1))
+    gap = 0.76 * np.sqrt((weight * mask).sum() / photo_target)
+
+    # The sides: the same surface, wherever the photo's dots leave room on it.
+    P, M = S_P.copy(), S_M
+    depth = np.where(hair, hair_maps[0], skin_maps[0])[sy, sx]
+    shown = within & drawn[sy, sx]
+    same = shown & (S_curl == hair[sy, sx]) & ~S_ear & (np.abs(P[:, 2] - depth) < 26) & (M[:, 2] > 0.05)
+    P[same, 2] = depth[same]                         # on the very surface the photo's dots lie on
+    under_hair = shown & ~S_curl & hair[sy, sx]      # skin the photo shows as hair
+    under_hair &= ~((np.abs(P[:, 0] - 452) > 235) & (P[:, 1] > 540))      # but not the sideburns, which show beside the ears
+    hidden = shown & ~same & ~S_ear & (step[sy, sx] > 90) & (M[:, 2] > 0.4)
+    spare = S_curl & hidden & (rng.random(len(P)) < 0.02)
+    # From the front, the photo decides where the head ends. Only the ears may stand out past it.
+    astray = np.where(S_curl, ~(within & grow(mask, 3)[sy, sx]), ~(within & grow(mask, 7)[sy, sx])) & ~S_ear
+    # What only a bald head shows: the skin under the hair, and some of the hair to become its scalp around the sides.
+    under_all = under_hair & (P[:, 1] < 640)
+    scalp = S_curl & (np.abs(P[:, 0] - 452) > 150) & (P[:, 2] < 0) & (M[:, 2] > -0.6)
+    ok = ~astray & ~under_hair & (~hidden | spare) & (M[:, 2] > -0.75) & ~(same & (M[:, 2] > 0.75))
+    use = np.nonzero(ok)[0]
+    use = use[comes_into_view(place(P[use]), M[use], np.vstack([place(picture[0]), place(P[use][M[use, 2] > 0.1])]))]
+    use = rng.permutation(use)
+    use = use[fill(picture[0], P[use], gap * np.where(S_ear[use], 0.85, np.where(S_curl[use], 1.3, 1.0)))]
+    count = len(use)
+    extra = np.nonzero(under_all | scalp)[0]
+    skins = np.vstack([place(picture[0][~is_curl]), place(P[under_all])])
+    extra = np.r_[extra[under_all[extra]][comes_into_view(place(P[under_all]), M[under_all], skins)], np.nonzero(scalp)[0]]
+    extra = rng.permutation(extra)
+    known_skin = np.vstack([picture[0][~is_curl], P[use][~S_curl[use]]])
+    extra = extra[fill(known_skin, P[extra], gap * np.where(S_curl[extra], 2.8, 1.4))]
+    use = np.r_[use, extra]
+    only_bald = np.arange(len(use)) >= count
+    q, c_use = P[use], S_curl[use]
+    shade_ = side_shade(q[:, 0], q[:, 1], np.where(S_shade[use] < 0, 120, S_shade[use]))
+    qx, qy = sx[use], sy[use]
+    shade_ = np.where(same[use] & inner[qy, qx], tone[qy, qx], shade_)
+    shade_ = np.where((S_shade[use] < 0) & shown[use], np.minimum(tone[qy, qx], shade_), shade_)      # the forehead in the shadow of the curls
+    # An ear reads by its folds: the scan's shades, deepened by its shape.
+    lit = M[use] @ unit(np.array([-0.35, -0.45, 0.8]))
+    for one in (S_ear[use] & (q[:, 0] < 442), S_ear[use] & (q[:, 0] > 442)):
+        folds = matched(S_shade[use][one])
+        shade_[one] = 0.44 + 1.25 * (folds - np.median(folds)) + 0.22 * (lit[one] - np.median(lit[one]))
+    shade_ = shade_.clip(0.04, 0.86)
+    side_tone = np.where(c_use, 0.03 + 0.28 * np.clip(S_tone[use] - 0.3, 0, 1), shade_)
+    # Marked for the page: scan dots of the hairline kind, and hair with no plain shade, show only on a bald head.
+    kind = np.where(c_use, HAIR, np.where(only_bald, HAIRLINE, BASE))
+    sides = (q, M[use], side_tone, np.where(c_use, np.where(only_bald, 0, 0.62), np.maximum(shade_, np.where(only_bald, 0.5, 0.3))), kind, np.zeros(len(use)))
+    # Along the hairline the depth jumps from one dot to the next. A wall of dots joins the two, so no gap opens as the head turns.
+    high, low = cv2.dilate(FRONT, np.ones((3, 3))), cv2.erode(FRONT, np.ones((3, 3)))
+    wall = (cv2.erode(drawn.astype(np.uint8), np.ones((5, 5))) > 0) & (step < 1.5) & (high - low > 6)
+    wy, wx = np.nonzero(wall)
+    rise = (high - low)[wy, wx]
+    chance = 0.6 * rise * photo_target / 90000 / np.where(skin_maps[0] > hair_maps[0], 45, 110)[wy, wx]
+    many = np.floor(chance + rng.random(len(rise))).astype(int)
+    wy, wx, rise = (np.repeat(a, many) for a in (wy, wx, rise))
+    fall = [blur(cv2.Sobel(np.where(mask, FRONT, 0).astype(np.float32), cv2.CV_32F, *o), 4)[wy, wx] for o in ((1, 0), (0, 1))]
+    wn = unit(np.stack([-fall[0], -fall[1], 0.8 * np.hypot(*fall) + 1e-6], 1))
+    skin_near = skin_maps[0][wy, wx] > hair_maps[0][wy, wx]
+    height = low[wy, wx] + rng.random(len(rise)) * rise
+    joins = (np.stack([wx + rng.random(len(wx)) * 2 - 0.5, wy + rng.random(len(wy)) * 2 - 0.5, height], 1), wn,
+             np.where(skin_near, np.minimum(edge_shade, tone)[wy, wx], 0.05 + 0.3 * rng.random(len(wx)) ** 2), np.where(skin_near, edge_shade[wy, wx], 0.62), np.where(skin_near, BASE, HAIR), np.zeros(len(wx)))
+    P, M, shade, under_, kind, edge_ = (np.concatenate(p) for p in zip(picture, sides, joins))
+    mixed = rng.permutation(len(P))                  # the page draws only the first dots on slow devices, so the order must be random
+    P, M, shade, under_, kind, edge_ = (a[mixed] for a in (place(P), M, shade, under_, kind, edge_))
+    words = pack_words(P, M, shade, under_, kind, edge_)
+    words.tofile(f'src/assets/portrait/{name}.bin')
+    print(name, len(x), 'photo dots +', count, 'side dots +', len(use) - count, 'for the bald head +', len(wx), 'at the hairline,', words.nbytes // 1024, 'KB; box', P.min(0).round(), P.max(0).round())
+
+# ---------------------------------------------------------------- the solid head
+
+def solid():
+    """A coarse, slightly shrunken copy of the head. It is never seen: it hides the dots on the far side."""
+    parts = []
+    # The front, as a sheet over the photo. Eroded, so no dot of the picture ever sinks into it.
+    G_ = 14
+    low = cv2.erode(np.where(drawn, FRONT, 9999).astype(np.float32), np.ones((17, 17)))
+    ok = cv2.erode(drawn.astype(np.uint8), np.ones((9, 9))) > 0
+    gy, gx = np.mgrid[0:H:G_, 0:W:G_]
+    good = ok[gy, gx]
+    number = np.where(good, np.cumsum(good.ravel()).reshape(good.shape) - 1, -1)
+    a, b, c, d = number[:-1, :-1].ravel(), number[:-1, 1:].ravel(), number[1:, :-1].ravel(), number[1:, 1:].ravel()
+    tri = np.vstack([np.stack(t, 1) for t in ((a, b, c), (b, d, c))])
+    tri = tri[(tri >= 0).all(1)]
+    v = np.stack([gx[good], gy[good], low[gy, gx][good] - np.where(hair[gy, gx][good], 14, 6)], 1).astype(float)
+    curl = hair[gy, gx][good]
+    normal = unit(np.stack([np.where(curl, h[gy, gx][good], k[gy, gx][good]) for h, k in zip(hair_maps[1:], skin_maps[1:])], 1))
+    parts.append((v, normal, np.where(curl, HAIR, BASE), tri, 15))
+    def sunk(v, exempt):
+        # Behind the picture wherever there is one.
+        i, j = np.round(v[:, 1]).astype(int), np.round(v[:, 0]).astype(int)
+        on = (i >= 0) & (i < H) & (j >= 0) & (j < W) & ~exempt
+        v = v.copy()
+        v[on, 2] = np.minimum(v[on, 2], lowest_[i[on], j[on]] - 12)
+        return v
+    lowest_ = cv2.erode(np.where(drawn, FRONT, 9999).astype(np.float32), np.ones((25, 25)))
+    # The sides of the face and the ears, from the scan, with nearby corners merged.
+    mid = G[HEAD].mean(1)
+    keep = scan_skin(mid, texel(UV[HEAD].mean(1)))
+    T = HEAD[keep]
+    def seen_in_front(v, m, lowest):
+        # The front sheet already covers these.
+        i, j = v[:, 1].clip(0, H - 1).astype(int), v[:, 0].clip(0, W - 1).astype(int)
+        return ok[i, j] & (v[:, 0] > 0) & (v[:, 0] < W) & (v[:, 1] > 0) & (v[:, 1] < H) & (v[:, 2] > FRONT[i, j] - 40) & (m[:, 2] > lowest)
+    used, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3)
+    v, m = as_seen(G[used], N[used], np.zeros(len(used), bool))
+    e = in_ear(G[used])
+    cell = np.round(v / np.where(e, 9, 15)[:, None]).astype(int) * 2 + e[:, None]
+    _, group = np.unique(cell, axis=0, return_inverse=True); group = group.ravel()
+    many = np.bincount(group)
+    merge = lambda a: np.stack([np.bincount(group, a[:, k]) / many for k in range(3)], 1)
+    v, m, e_ = merge(v), unit(merge(m)), np.bincount(group, e) / many > 0.5
+    T = group[T]
+    T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
+    T = T[~seen_in_front(v, m, 0.1)[T].all(1)]
+    parts.append((sunk(v - m * 7, e_), m, np.full(len(v), BASE), T, 0))
+    # The hair around the sides and the back of the crown.
+    AZ2, EL2 = 72, 36
+    th, ph = np.meshgrid(np.arange(AZ2) / AZ2 * 2 * np.pi - np.pi, np.arange(EL2) / (EL2 - 1) * np.pi)
+    d = np.stack([np.sin(ph) * np.cos(th), np.sin(ph) * np.sin(th), np.cos(ph)], -1).reshape(-1, 3)
+    outer = SKULL + d * lookup(hair_r, *polar(d))[:, None]
+    good = hair_there(outer) & (outer[:, 2] < 40)
+    number = np.arange(AZ2 * EL2).reshape(EL2, AZ2)
+    a, b, c, e = number[:-1], np.roll(number, -1, 1)[:-1], number[1:], np.roll(number, -1, 1)[1:]
+    tri = np.vstack([np.stack([t.ravel() for t in ts], 1) for ts in ((a, b, c), (b, e, c))])
+    tri = tri[good[tri].all(1)]
+    v, m = as_seen(outer - d * 30, unit(d / RADII), np.ones(len(d), bool))
+    tri = tri[~seen_in_front(v, m, 0.1)[tri].all(1)]
+    parts.append((sunk(v, np.zeros(len(v), bool)), m, np.full(len(v), HAIR), tri, 0))
+    P, M, kind, T, sheet_, start = [], [], [], [], [], 0
+    for v, m, k, t_, front_ in parts:
+        used, t_ = np.unique(t_, return_inverse=True)
+        P.append(v[used]); M.append(m[used]); kind.append(k[used]); T.append(t_.reshape(-1, 3) + start); start += len(used); sheet_.append(np.full(len(used), front_))
+    P, M, kind, T = place(np.vstack(P)), np.vstack(M), np.concatenate(kind), np.vstack(T)
+    assert len(P) < 65536
+    n = len(P)
+    words = pack_words(P, M, np.zeros(n), np.zeros(n), kind, np.concatenate(sheet_))
+    with open('src/assets/portrait/solid.bin', 'wb') as out:
+        out.write(np.array([n, T.size], '<u4').tobytes() + words.tobytes() + T.astype('<u2').tobytes())
+    print('solid', n, 'corners,', len(T), 'triangles,', (8 + words.nbytes + T.size * 2) // 1024, 'KB')
+    return P, T
+
+if __name__ == '__main__':
+    solid()
+    for name in [only] if only else SIZES:
+        scatter(name, SIZES[name])
