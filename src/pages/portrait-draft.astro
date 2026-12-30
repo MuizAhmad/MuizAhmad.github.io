@@ -1,0 +1,29 @@
+---
+// Temporary review page. Delete before launch.
+import Base from '../layouts/Base.astro';
+import ParticlePortrait from '../components/ParticlePortrait.astro';
+---
+
+<Base title="Portrait draft" description="Particle portrait prototype." noindex>
+  <main>
+    <h1>Portrait prototype</h1>
+    <button id="theme" type="button">Switch theme</button>
+    <ParticlePortrait controls />
+  </main>
+</Base>
+
+<script>
+  document.querySelector('#theme')!.addEventListener('click', () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+</script>
+
+<style>
+  main { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 1rem 0 2rem; }
+  h1 { font-size: 1.25rem; padding-left: 1.25rem; }
+  #theme { margin-right: 1.25rem; font: inherit; min-height: 44px; padding: 0.4rem 1rem; color: inherit; background: none; border: 2px solid currentColor; border-radius: 4px; cursor: pointer; }
+  #theme:hover { color: var(--accent); }
+  #theme:active { transform: translateY(1px); }
+  main > :global(particle-portrait) { grid-column: 1 / -1; }
+</style>

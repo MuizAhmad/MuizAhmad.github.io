@@ -1,0 +1,49 @@
+@font-face { font-family: 'Chakra Petch'; font-weight: 600; font-display: swap; src: url('../assets/fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-weight: 700; font-display: swap; src: url('../assets/fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; font-display: swap; src: url('../assets/fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; font-display: swap; src: url('../assets/fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); }
+
+:root {
+  color-scheme: light;
+  /* Black and white, swapped in the dark theme, with one accent: red on white, teal on black. */
+  --board: #ffffff;
+  --ink: #000000;
+  --ink-soft: #595959;
+  --line: #cccccc;
+  --accent: #d7322e;
+  --portrait-dark: 0;
+
+  --font-heading: 'Chakra Petch', 'Trebuchet MS', sans-serif;
+  --font-body: 'Atkinson Hyperlegible', Verdana, sans-serif;
+
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2.5rem;
+  --space-5: 4rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --board: #000000;
+  --ink: #ffffff;
+  --ink-soft: #a6a6a6;
+  --line: #333333;
+  --accent: #2fb6c4;
+  --portrait-dark: 1;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background-color: var(--board);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+h1, h2, h3 { font-family: var(--font-heading); line-height: 1.15; text-wrap: balance; margin: 0; }
+img, svg { max-width: 100%; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
