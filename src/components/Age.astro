@@ -1,0 +1,24 @@
+---
+// A live age. Without JavaScript, or with reduced motion, it stays still.
+import { ageAt } from '../site';
+const years = Math.floor(ageAt(Date.now()));
+---
+
+<p class="age"><span class="sr-only">I am <span data-years>{years}</span> years old</span><span aria-hidden="true">I am <span data-age>{years}</span> years old</span></p>
+
+<script>
+  import { ageAt } from '../site';
+  const age = document.querySelector('[data-age]')!;
+  document.querySelector('[data-years]')!.textContent = String(Math.floor(ageAt(Date.now())));
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const tick = () => {
+    age.textContent = ageAt(Date.now()).toFixed(still.matches ? 2 : 9);
+    if (!still.matches) requestAnimationFrame(tick);
+  };
+  still.addEventListener('change', tick);
+  tick();
+</script>
+
+<style>
+  .age { margin: 0; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>

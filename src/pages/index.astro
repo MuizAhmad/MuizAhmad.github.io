@@ -1,0 +1,180 @@
+---
+import { getCollection } from 'astro:content';
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import ParticlePortrait from '../components/ParticlePortrait.astro';
+import ParticleName from '../components/ParticleName.astro';
+import Age from '../components/Age.astro';
+import ThemeSwitch from '../components/ThemeSwitch.astro';
+import Spotlight from '../components/Spotlight.astro';
+import ContactLinks from '../components/ContactLinks.astro';
+import { EMAIL, RESUME } from '../site';
+
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Base
+  title="Muiz Ahmad, mechatronics engineering student"
+  description="Muiz Ahmad is a second-year mechatronics engineering student at McMaster University looking for a summer 2027 research role."
+>
+  <Spotlight />
+  <main>
+    <div class="stage">
+      <header class="who">
+        <ParticleName />
+        <Age />
+      </header>
+      <div class="switch"><ThemeSwitch /></div>
+
+      <div class="face"><ParticlePortrait /></div>
+
+      <section class="intro" aria-label="About me">
+        <p class="goal">Looking for a summer 2027 research role</p>
+        <p>I’m Muiz Ahmad, a second-year mechatronics engineering student at McMaster University. I’m interested in where artificial intelligence meets hardware.</p>
+        <p class="actions">
+          <a class="button" href={RESUME} target="_blank" rel="noopener">View resume<span class="sr-only"> (opens in a new tab)</span></a>
+          <a class="button plain" href={`mailto:${EMAIL}`}>Email me</a>
+        </p>
+      </section>
+
+      <section class="work" aria-labelledby="work">
+        <h2 id="work" class="sr-only">Projects</h2>
+        <ol>
+          {projects.map(({ id, data }) => {
+            const Panel = data.inProgress ? 'div' : 'a';
+            return (
+              <li>
+                <Panel class="panel" href={data.inProgress ? undefined : `${base}/projects/${id}/`}>
+                  <span class="frame">
+                    {data.cover
+                      ? <Image src={data.cover} alt={data.coverAlt ?? ''} widths={[320, 640, 960]} sizes="(min-width: 1100px) 20vw, 45vw" />
+                      : <svg viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L160 100M160 0L0 100" /></svg>}
+                  </span>
+                  <div class="text">
+                    <h3>{data.title}</h3>
+                    {data.inProgress && <strong>In progress</strong>}
+                    <span class="summary">{data.summary}</span>
+                  </div>
+                </Panel>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  </main>
+  <ContactLinks fullPage />
+</Base>
+
+<script>
+  // Pointing at a project, or reaching it with the keyboard, makes the portrait analyse it.
+  const portrait = document.querySelector<HTMLElement>('particle-portrait')!;
+  const list = document.querySelector('.work ol')!;
+  const set = (e: Event, on: boolean) => {
+    if ((e.target as Element).closest('.panel')) portrait.dataset.state = on ? 'analyse' : 'idle';
+  };
+  for (const [type, on] of [['pointerover', true], ['pointerout', false], ['focusin', true], ['focusout', false]] as const) {
+    list.addEventListener(type, (e) => set(e, on));
+  }
+</script>
+
+<style>
+  .stage { display: grid; grid-template-columns: 1fr auto; padding-top: var(--space-2); }
+  .who { padding-left: var(--gutter); --name-size: 3.75rem; }
+  .who :global(.age) { font-size: 0.95rem; }
+  .switch { padding-right: var(--gutter); }
+  .face { grid-column: 1 / -1; --portrait-height: min(46svh, 104vw); margin-top: -0.5rem; }
+  .intro, .work { grid-column: 1 / -1; padding-inline: var(--gutter); }
+  .intro { max-width: 38rem; }
+  .intro p { margin: 0; text-wrap: pretty; }
+  .goal { font-family: var(--font-heading); font-weight: 600; font-size: 1.5rem; line-height: 1.2; text-wrap: balance; }
+  .goal + p { margin-top: 0.5rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .intro .actions { margin-top: 1rem; }
+
+  .button { display: inline-flex; align-items: center; min-height: 46px; padding: 0.4rem 1.15rem; border: 2px solid var(--ink); background: var(--ink); color: var(--board); font-weight: 700; text-decoration: none; }
+  .button.plain { background: none; color: var(--ink); }
+  .button:hover { border-color: var(--accent); background: var(--accent); color: var(--board); }
+  .button:active { transform: translateY(1px); }
+
+  ol { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+  .panel { display: grid; grid-template-columns: 9fr 10fr; gap: 1rem; align-items: center; color: inherit; text-decoration: none; }
+  .frame { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; background: var(--line); isolation: isolate; }
+  .frame :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .frame path { fill: none; stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 14 4 3 4; vector-effect: non-scaling-stroke; }
+  .frame:has(svg) { background: none; border: 1.5px dashed var(--ink-soft); }
+  .text { display: block; }
+  h3 { font-size: 1.15rem; }
+  .text strong { display: block; color: var(--accent); }
+  .summary { display: block; margin-top: 0.2rem; font-size: 0.95rem; line-height: 1.4; color: var(--ink-soft); }
+  a.panel h3 { text-decoration: underline transparent 2px; text-underline-offset: 0.18em; }
+  a.panel:hover h3, a.panel:focus-visible h3 { color: var(--accent); text-decoration-color: currentColor; }
+
+  @media (min-width: 640px) and (max-width: 1099px) {
+    ol { grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-3); }
+    .panel { grid-template-columns: 1fr; align-items: start; gap: 0.75rem; }
+    .intro { margin-inline: auto; text-align: center; max-width: 42rem; }
+    .actions { justify-content: center; }
+  }
+
+  /* The full stage: everything is placed around the head, in one unit that fits both the width and the height. */
+  @media (min-width: 1100px) {
+    .stage { --u: min(1vw, max(1.6svh, 10px)); position: relative; display: block; height: calc(62.5 * var(--u)); padding: 0; }
+    .who, .switch, .intro, .face, .work { position: absolute; }
+    .who { z-index: 1; left: 50%; top: calc(6 * var(--u)); margin-left: calc(-47 * var(--u)); padding: 0; transform: skewY(-10deg); --name-size: calc(8.6 * var(--u)); }
+    .who :global(.age) { font-size: max(0.95rem, calc(1.25 * var(--u))); }
+    .switch { z-index: 1; right: 50%; top: calc(2.6 * var(--u)); margin-right: calc(-47 * var(--u)); padding: 0; }
+    .intro { z-index: 1; left: 50%; top: calc(8.2 * var(--u)); margin-left: calc(20.5 * var(--u)); width: min(27rem, 50vw - 20.5 * var(--u) - var(--gutter)); padding: 0; font-size: max(0.9375rem, calc(1.18 * var(--u))); line-height: 1.55; }
+    .goal { font-size: calc(2.15 * var(--u)); }
+    .face { inset: 0 0 auto; margin: 0; --portrait-height: calc(43 * var(--u)); }
+
+    .work { z-index: 1; left: 50%; top: calc(43.5 * var(--u)); padding: 0; }
+    ol { display: block; margin: 0; }
+    li { position: absolute; width: calc(18.6 * var(--u)); margin-left: calc(-9.3 * var(--u)); transform: translate(calc(var(--x) * var(--u)), calc(var(--y) * var(--u))) skewY(var(--slope)); }
+    li:nth-child(1) { --x: -38.6; --y: -7.6; --slope: 18deg; }
+    li:nth-child(2) { --x: -19.4; --y: -1.8; --slope: 10deg; }
+    li:nth-child(3) { --x: 0; --y: 0; --slope: 0deg; }
+    li:nth-child(4) { --x: 19.4; --y: -1.8; --slope: -10deg; }
+    li:nth-child(5) { --x: 38.6; --y: -7.6; --slope: -18deg; }
+    .panel { display: block; transition: transform 200ms ease-out; }
+    .panel:hover, .panel:focus-visible { transform: translateY(calc(-0.6 * var(--u))); }
+    a.panel:active { transform: translateY(0); }
+    .text { margin-top: 0.55rem; }
+    h3 { font-size: calc(1.4 * var(--u)); }
+    .text strong, .summary { font-size: max(0.875rem, calc(1.02 * var(--u))); }
+    .summary { margin-top: 0; }
+  }
+
+  /*
+   * Parallax on the way to the contact page. The further back a layer is, the slower it leaves:
+   * the face sinks behind the projects, and the contact page slides over both.
+   * Browsers without scroll-driven animation simply scroll.
+   */
+  main { position: relative; min-height: 100svh; padding-bottom: 14svh; overflow-y: clip; view-timeline: --home block; }
+  main::after { content: ''; position: absolute; z-index: 2; inset: auto 0 0; height: 14svh; pointer-events: none; background: linear-gradient(transparent, var(--board)); }
+  .panel { background: var(--board); }
+  /* The timeline goes through a variable: the build folds a plain one into the shorthand, which browsers reject. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .stage { --depth: 40; }
+      .stage, .face, .who, .intro, .switch, .work { animation: sink linear both; --timeline: --home; animation-timeline: var(--timeline); animation-range: exit 0% exit 100%; }
+      /* On small screens only the projects are in view by then, so everything moves as one. */
+      @media (max-width: 1099px) { .face, .who, .intro, .switch, .work { animation: none; } }
+      @media (min-width: 1100px) {
+        .stage { animation: none; }
+        .face { --depth: 70; animation-name: sink, dissolve; }
+        .who, .intro, .switch { --depth: 35; }
+        .work { --depth: 10; }
+      }
+    }
+  }
+  /* Behind the projects the face dissolves, so it never hangs out below them. */
+  @keyframes dissolve { 0%, 38% { opacity: 1; } 58%, 100% { opacity: 0; } }
+  @keyframes sink { to { translate: 0 calc(var(--depth) * 1svh); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel { transition: none !important; }
+  }
+</style>

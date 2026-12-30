@@ -1,0 +1,20 @@
+---
+// Placeholder, so the home page's links work. Stage 2 replaces it with the project template.
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+export async function getStaticPaths() {
+  const projects = await getCollection('projects', ({ data }) => !data.inProgress);
+  return projects.map((project) => ({ params: { slug: project.id }, props: { project } }));
+}
+const { title, summary } = Astro.props.project.data;
+---
+
+<Base title={`${title}, Muiz Ahmad`} description={summary} noindex>
+  <main style="padding: var(--space-5) var(--gutter)">
+    <h1>{title}</h1>
+    <p>{summary}</p>
+    <p>[TODO: write-up]</p>
+    <a href={import.meta.env.BASE_URL}>Back to all projects</a>
+  </main>
+</Base>

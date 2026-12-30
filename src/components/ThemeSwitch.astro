@@ -1,0 +1,36 @@
+---
+// Light and dark switch, drawn as the switch symbol from a circuit diagram. Light is the default.
+---
+
+<button class="theme-switch" type="button" aria-pressed="false" hidden>
+  <svg viewBox="0 0 56 28" width="56" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round">
+    <path d="M1 20h11M44 20h11" />
+    <circle cx="15" cy="20" r="3" /><circle cx="41" cy="20" r="3" />
+    <path class="lever" d="M18 20h20" />
+  </svg>
+  Dark mode
+</button>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.theme-switch')) {
+    const root = document.documentElement;
+    const show = () => button.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    button.hidden = false;
+    show();
+    button.addEventListener('click', () => {
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('theme', root.dataset.theme); } catch { /* storage is blocked: the choice lasts for this page */ }
+      show();
+    });
+  }
+</script>
+
+<style>
+  .theme-switch { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  .theme-switch[hidden] { display: none; }
+  .lever { transform-box: view-box; transform-origin: 15px 20px; transform: rotate(-32deg); transition: transform 180ms ease-out; }
+  [aria-pressed='true'] .lever { transform: none; }
+  .theme-switch:hover { color: var(--accent); }
+  .theme-switch:active svg { transform: translateY(1px); }
+  @media (prefers-reduced-motion: reduce) { .lever { transition: none; } }
+</style>

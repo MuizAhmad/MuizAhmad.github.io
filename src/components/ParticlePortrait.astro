@@ -1,7 +1,10 @@
 ---
 // The particle portrait. Set the starting face with props; add `controls` to let people change it.
+// Set `data-state` on the element to "analyse" or "idle" to change what the head is doing.
+// Set `--portrait-height` on a parent to size it.
 import { FACE_OPTIONS } from '../scripts/particle-portrait';
 import type { Face, Feature } from '../scripts/particle-portrait';
+import still from '../assets/portrait/still.webp';
 interface Props extends Partial<Face> { controls?: boolean }
 const { controls = false, ...picked } = Astro.props;
 const face: Face = { hair: 'curly', eyes: 'open', mouth: 'neutral', glasses: 'hidden', ...picked };
@@ -11,6 +14,7 @@ const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 <particle-portrait data-face={JSON.stringify(face)}>
   <canvas role="img" aria-label="Portrait of Muiz Ahmad drawn with thousands of small dots"></canvas>
+  <noscript style="grid-area: 1 / 1"><img style="display: block; width: auto; height: var(--portrait-height, min(72svh, 100vw))" src={still.src} width={still.width} height={still.height} alt="Portrait of Muiz Ahmad drawn with thousands of small dots" /></noscript>
   {controls && (
     <form class="controls" aria-label="Change the portrait">
       {features.map(([name, options]) => (
@@ -30,10 +34,16 @@ const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 <script>
   import { createPortrait } from '../scripts/particle-portrait';
+  import type { Portrait, State } from '../scripts/particle-portrait';
   customElements.define('particle-portrait', class extends HTMLElement {
+    static observedAttributes = ['data-state'];
+    portrait?: Portrait;
+    attributeChangedCallback() { this.portrait?.setState((this.dataset.state ?? 'idle') as State); }
     async connectedCallback() {
       const portrait = await createPortrait(this.querySelector('canvas')!, JSON.parse(this.dataset.face!));
       if (!portrait) return;
+      this.portrait = portrait;
+      this.attributeChangedCallback();
       const form = this.querySelector('form');
       form?.addEventListener('change', () => portrait.setFace(Object.fromEntries(new FormData(form)) as never));
       form?.addEventListener('submit', (e) => e.preventDefault());
@@ -46,7 +56,8 @@ const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 <style>
   particle-portrait { display: grid; justify-items: center; }
-  canvas { display: block; width: 100%; height: min(72svh, 100vw); touch-action: pan-y; }
+  canvas { grid-area: 1 / 1; }
+  canvas { display: block; width: 100%; height: var(--portrait-height, min(72svh, 100vw)); touch-action: pan-y; }
   .controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: end; gap: 0.75rem 1.5rem; padding: 0 1rem; }
   fieldset { border: 0; margin: 0; padding: 0; }
   legend { padding: 0; font-size: 0.95rem; color: var(--ink-soft); }

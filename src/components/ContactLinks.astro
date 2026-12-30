@@ -1,0 +1,37 @@
+---
+// Contact, at the bottom of every page. `fullPage` gives it a screen of its own, with the parts settling at different speeds.
+import { EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
+interface Props { fullPage?: boolean }
+const { fullPage = false } = Astro.props;
+const out = [['Resume', RESUME], ['LinkedIn', LINKEDIN], ['GitHub', GITHUB]];
+---
+
+<footer id="contact" class:list={{ full: fullPage }}>
+  <h2>Contact me</h2>
+  <a class="email" href={`mailto:${EMAIL}`}>{EMAIL}</a>
+  <ul>
+    {out.map(([name, href]) => <li><a href={href} target="_blank" rel="noopener">{name}<span class="sr-only"> (opens in a new tab)</span></a></li>)}
+  </ul>
+</footer>
+
+<style>
+  footer { padding: var(--space-5) var(--gutter); display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+  h2 { font-size: 1.5rem; }
+  .email { font-family: var(--font-heading); font-weight: 600; font-size: clamp(1.25rem, 5.4vw, 3rem); line-height: 1.2; }
+  ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; }
+  .full { min-height: 100svh; align-content: center; gap: var(--space-3); overflow-y: clip; view-timeline: --contact block; }
+  .full h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+  .full .email { font-size: clamp(1.4rem, 6.6vw, 6rem); }
+  .full ul { font-size: 1.25rem; gap: 0 var(--space-4); }
+  /* The timeline goes through a variable: the build folds a plain one into the shorthand, which browsers reject. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .full > * { animation: settle linear both; --timeline: --contact; animation-timeline: var(--timeline); animation-range: entry 0% entry 100%; }
+      .full h2 { --from: -28; }
+      .full .email { --from: -18; }
+      .full ul { --from: -8; }
+    }
+  }
+  @keyframes settle { from { translate: 0 calc(var(--from) * 1svh); } }
+  li a { display: inline-block; padding: 0.55rem 0; }
+</style>

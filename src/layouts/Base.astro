@@ -18,6 +18,10 @@ const { title, description, noindex = false } = Astro.props;
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
     <link rel="icon" href="data:," />
+    <script is:inline>
+      // Before anything is drawn, so a saved dark theme never flashes white. Light is the default.
+      try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
+    </script>
   </head>
   <body><slot /></body>
 </html>

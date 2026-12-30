@@ -1,0 +1,113 @@
+---
+// The name in the corner, made of grains that bend away from the cursor and spring back,
+// like the wordmark on kavang.com. The heading stays real text; while it is being
+// disturbed, a canvas of grains takes its place.
+---
+
+<particle-name><h1>muiz<span class="sr-only"> Ahmad</span></h1></particle-name>
+
+<script>
+  // Distances are in units of 1/64 of the type size, and speeds are per 1/60 second, so the
+  // feel is the same at every size and on every screen.
+  const REACH = 60, PUSH = 1.5, SPRING = 0.05, FRICTION = 0.9, GRAIN = 0.6, STEP = 1000 / 60;
+  const PAD = 0.65;   // room around the word for pushed grains, in type sizes
+
+  customElements.define('particle-name', class extends HTMLElement {
+    // The cursor, in CSS pixels from the heading's corner.
+    x = 0; y = 0; over = false; running = false;
+
+    connectedCallback() {
+      const follow = (e: PointerEvent) => {
+        this.x = e.offsetX;
+        this.y = e.offsetY;
+        this.over = true;
+        this.run();
+      };
+      this.addEventListener('pointerenter', follow);
+      this.addEventListener('pointermove', follow);
+      for (const end of ['pointerleave', 'pointercancel'] as const) this.addEventListener(end, () => { this.over = false; });
+    }
+
+    async run() {
+      if (this.running || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      this.running = true;
+      await document.fonts.ready;
+      const h1 = this.querySelector('h1')!;
+      const style = getComputedStyle(h1);
+      const type = parseFloat(style.fontSize), unit = type / 64, pad = type * PAD;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const w = h1.offsetWidth + pad * 2, h = h1.offsetHeight + pad * 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.style.cssText = `position:absolute;left:${-pad}px;top:${-pad}px;width:${w}px;height:${h}px;pointer-events:none`;
+      const c = canvas.getContext('2d', { willReadFrequently: true })!;
+
+      // Draw the word exactly where the heading has it, and read the letters back as grains.
+      c.scale(dpr, dpr);
+      c.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      c.letterSpacing = style.letterSpacing;
+      const m = c.measureText('muiz');
+      c.fillText('muiz', pad, pad + (h1.offsetHeight + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2);
+      const pixels = c.getImageData(0, 0, canvas.width, canvas.height).data;
+      const gap = GRAIN * unit, size = gap * 1.6;
+      const homes: number[] = [];
+      for (let y = gap / 2; y < h; y += gap) {
+        for (let x = gap / 2; x < w; x += gap) {
+          if (pixels[(Math.floor(y * dpr) * canvas.width + Math.floor(x * dpr)) * 4 + 3] > 128) homes.push(x, y);
+        }
+      }
+      const home = Float32Array.from(homes), at = home.slice(), speed = new Float32Array(home.length);
+      const reach = REACH * unit, push = PUSH * unit;
+
+      /** One 1/60 second. Returns how far the liveliest grain still is from rest. */
+      const step = () => {
+        const mx = this.x + pad, my = this.y + pad;
+        let most = 0;
+        for (let i = 0; i < at.length; i += 2) {
+          const dx = at[i] - mx, dy = at[i + 1] - my;
+          const d = Math.hypot(dx, dy) || 0.001;
+          if (this.over && d < reach) {
+            const force = (1 - d / reach) * push / d;
+            speed[i] += dx * force;
+            speed[i + 1] += dy * force;
+          }
+          speed[i] = (speed[i] + (home[i] - at[i]) * SPRING) * FRICTION;
+          speed[i + 1] = (speed[i + 1] + (home[i + 1] - at[i + 1]) * SPRING) * FRICTION;
+          at[i] += speed[i];
+          at[i + 1] += speed[i + 1];
+          most = Math.max(most, Math.abs(speed[i]) + Math.abs(speed[i + 1]) + Math.abs(home[i] - at[i]) + Math.abs(home[i + 1] - at[i + 1]));
+        }
+        return most;
+      };
+
+      this.append(canvas);
+      h1.style.opacity = '0';
+      let last = performance.now(), due = 0;
+      const frame = (now: number) => {
+        due = Math.min(due + now - last, STEP * 5);
+        last = now;
+        let most = 1;
+        for (; due >= STEP; due -= STEP) most = step();
+        c.clearRect(0, 0, w, h);
+        c.fillStyle = style.color;
+        for (let i = 0; i < at.length; i += 2) c.fillRect(at[i] - size / 2, at[i + 1] - size / 2, size, size);
+        if (this.over || most > 0.05) requestAnimationFrame(frame);
+        else {
+          h1.style.opacity = '';
+          canvas.remove();
+          this.running = false;
+        }
+      };
+      requestAnimationFrame(frame);
+    }
+  });
+</script>
+
+<style>
+  particle-name { position: relative; display: block; width: max-content; font-size: var(--name-size, 4rem); }
+  /* The letters react from a little way off. */
+  particle-name::after { content: ''; position: absolute; inset: -0.25em -0.3em -0.05em; }
+  h1 { font-size: 1em; line-height: 1; font-weight: 600; letter-spacing: -0.02em; pointer-events: none; }
+</style>

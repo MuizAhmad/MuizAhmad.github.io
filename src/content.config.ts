@@ -1,0 +1,18 @@
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+
+const projects = defineCollection({
+  loader: glob({ pattern: '*.md', base: './src/content/projects' }),
+  schema: ({ image }) => z.object({
+    order: z.number(),
+    title: z.string(),
+    summary: z.string(),
+    cover: image().optional(),
+    coverAlt: z.string().optional(),
+    /** Upcoming work: labelled "In progress", with no page of its own. */
+    inProgress: z.boolean().default(false),
+  }),
+});
+
+export const collections = { projects };
