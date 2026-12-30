@@ -15,11 +15,12 @@ interface Props {
   /** Small line under the title, such as a date. */
   note?: string;
   noindex?: boolean;
+  image?: { src: string; alt: string };
 }
-const { title, tab = `${title}, Muiz Ahmad`, description, lede, note, noindex } = Astro.props;
+const { title, tab = `${title}, Muiz Ahmad`, description, lede, note, noindex, image } = Astro.props;
 ---
 
-<Base title={tab} description={description} noindex={noindex}>
+<Base title={tab} description={description} noindex={noindex} image={image}>
   <Spotlight />
   <header class="bar">
     <a class="home" href={import.meta.env.BASE_URL}>muiz<span class="sr-only">, home page</span></a>

@@ -1,5 +1,6 @@
 ---
 import { getCollection, render } from 'astro:content';
+import { getImage } from 'astro:assets';
 import Page from '../../layouts/Page.astro';
 import Article from '../../components/Article.astro';
 import ReactionGame from '../../components/ReactionGame.astro';
@@ -12,9 +13,14 @@ export async function getStaticPaths() {
   }));
 }
 const { project, next } = Astro.props;
-const { title, summary, date, kind, video, links } = project.data;
+const { title, summary, date, kind, video, links, cover, coverAlt } = project.data;
 const { Content } = await render(project);
 const written = Boolean(project.body?.trim());
+// Shared links to a project show its own photo.
+const image = cover && {
+  src: (await getImage({ src: cover, width: 1200, height: 630, fit: 'cover', format: 'jpg' })).src,
+  alt: coverAlt ?? title,
+};
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
@@ -24,6 +30,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   note={[kind, date].filter(Boolean).map((part) => `${part}.`).join(' ')}
   description={`${summary}. A project by Muiz Ahmad.`}
   noindex={!written}
+  image={image}
 >
   {project.id === 'reaction-time-game' && <div class="game"><ReactionGame /></div>}
   {written ? <Article>
