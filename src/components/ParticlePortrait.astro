@@ -1,18 +1,18 @@
 ---
 // The particle portrait. Set the starting face with props; add `controls` to let people change it.
-// Set `data-state` on the element to "analyse" or "idle" to change what the head is doing.
+// Set `data-state` on the element to "analyse", "reading" or "idle" to change what the head is doing.
 // Set `--portrait-height` on a parent to size it.
 import { FACE_OPTIONS } from '../scripts/particle-portrait';
-import type { Face, Feature } from '../scripts/particle-portrait';
+import type { Face, Feature, State } from '../scripts/particle-portrait';
 import still from '../assets/portrait/still.webp';
-interface Props extends Partial<Face> { controls?: boolean }
-const { controls = false, ...picked } = Astro.props;
+interface Props extends Partial<Face> { controls?: boolean; state?: State }
+const { controls = false, state, ...picked } = Astro.props;
 const face: Face = { hair: 'curly', eyes: 'open', mouth: 'neutral', glasses: 'hidden', ...picked };
 const features = Object.entries(FACE_OPTIONS) as [Feature, readonly string[]][];
 const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 ---
 
-<particle-portrait data-face={JSON.stringify(face)}>
+<particle-portrait data-state={state} data-face={JSON.stringify(face)}>
   <canvas role="img" aria-label="Portrait of Muiz Ahmad drawn with thousands of small dots"></canvas>
   <noscript style="grid-area: 1 / 1"><img style="display: block; width: auto; height: var(--portrait-height, min(72svh, 100vw))" src={still.src} width={still.width} height={still.height} alt="Portrait of Muiz Ahmad drawn with thousands of small dots" /></noscript>
   {controls && (

@@ -37,6 +37,8 @@ const GLASSES = 4;
 const TURN = (5 * Math.PI) / 180;
 /** The point the head turns about, as in the shader. */
 const PIVOT = [456, 580, -210];
+/** Reading: how the head is held (yaw, pitch), and how the eyes cover a page in small jumps. */
+const READ_POSE = [TURN * 0.45, TURN * 0.8], READ_JUMPS = 5, READ_LINES = 4;
 /** The analyse band travels between these heights, starting above the hair and ending below the chin, in this many seconds. */
 const SCAN_FROM = -80, SCAN_TO = 1240, SCAN_TIME = 1.7;
 
@@ -60,6 +62,7 @@ uniform vec4 uFace;     // bald, eyes shut, smile, glasses on
 uniform float uDark;
 uniform vec3 uInk;
 uniform vec3 uAccent;
+uniform vec2 uEyes;     // reading: the eyes' own movement, in head units
 uniform vec2 uScan;     // analyse: how far down the head the band is, and its strength 0..1
 varying vec4 vColor;
 
@@ -151,7 +154,7 @@ void main() {
 
   // The eyes lead the head. The shift fades out smoothly, so no gap opens around them.
   vec2 e1 = (aHome.xy - EYE1) / vec2(85.0, 48.0), e2 = (aHome.xy - EYE2) / vec2(85.0, 48.0);
-  p.xy += uGaze * vec2(90.0, 50.0) * (exp(-dot(e1, e1)) + exp(-dot(e2, e2))) * onFace;
+  p.xy += (uGaze * vec2(90.0, 50.0) + uEyes) * (exp(-dot(e1, e1)) + exp(-dot(e2, e2))) * onFace;
 
   // TURN. The head turns about its middle, and nearer parts are drawn slightly larger.
   vec3 q = turned(p - PIVOT);
@@ -239,8 +242,8 @@ void main() {
   gl_FragColor = vec4(vColor.rgb * a, a);
 }`;
 
-/** What the head is doing: at rest, or being scanned while a visitor points at a project. */
-export type State = 'idle' | 'analyse';
+/** What the head is doing: at rest, being scanned while a visitor points at a project, or reading a page. */
+export type State = 'idle' | 'analyse' | 'reading';
 
 export interface Portrait {
   setState(state: State): void;
@@ -343,7 +346,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   if (!gl) return null;
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const small = matchMedia('(max-width: 640px), (pointer: coarse)').matches;
+  const small = canvas.clientHeight < 340 || matchMedia('(max-width: 640px), (pointer: coarse)').matches;
   const [dots, solid] = await Promise.all([small ? smallUrl : largeUrl, solidUrl].map((url) => fetch(url)));
   if (!dots.ok || !solid.ok) return null;
   const words = new Uint32Array(await dots.arrayBuffer());
@@ -436,7 +439,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   const at = {
     canvas: u('uCanvas'), origin: u('uOrigin'), scale: u('uScale'), dpr: u('uDpr'), time: u('uTime'), size: u('uSize'),
     gaze: u('uGaze'), pointer: u('uPointer'), reach: u('uReach'), cover: u('uCover'), solid: u('uSolid'), face: u('uFace'),
-    dark: u('uDark'), ink: u('uInk'), accent: u('uAccent'), scan: u('uScan'),
+    dark: u('uDark'), ink: u('uInk'), accent: u('uAccent'), scan: u('uScan'), eyes: u('uEyes'),
   };
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -455,12 +458,15 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
 
   let width = 0, height = 0, dpr = 1, scale = 1, ox = 0, oy = 0;
   let drawn = count;
+  let room = count;                           // the most dots a small portrait can hold before they merge
   let time = 0, blinkAt = 3, gazeX = 0, gazeY = 0;
   let px = 0, py = 0, touching = false;       // the cursor
   let mouseX = 0, mouseY = 0, presence = 0;   // the same in window pixels, and how strongly it acts
   let reach = 0.35;                           // how wide the cursor opens the dots
   let state: State = 'idle';
   let scanAt = SCAN_FROM, scanning = 0;       // the analyse band: its height on the head, and its strength
+  let eyesX = 0, eyesY = 0;                   // reading: where the eyes are
+  let word = 0, line = 0, jumpAt = 0;         // and where on the page they are looking
   let moved = true;                           // the dots need sending to the GPU
   let awake = 6;                              // seconds the springs still need to run
 
@@ -482,10 +488,12 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     scale = Math.min(width / 940, height / 1090);
     ox = width / 2 - 478 * scale;
     oy = height / 2 - 566 * scale;
+    const most = (600000 * (count - extra) * (scale * dpr) ** 2) / (pictured * 1.25 ** 2);
+    room = height < 340 ? Math.min(count, extra + Math.floor(most)) : count;
   };
 
   const draw = () => {
-    const blink = state === 'idle' && time > blinkAt ? Math.sin(Math.min(1, (time - blinkAt) / 0.2) * Math.PI) : 0;
+    const blink = state !== 'analyse' && time > blinkAt ? Math.sin(Math.min(1, (time - blinkAt) / 0.2) * Math.PI) : 0;
     if (time > blinkAt + 0.2) blinkAt = time + 2.5 + Math.random() * 4;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -495,11 +503,13 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     gl.uniform1f(at.dpr, dpr);
     gl.uniform1f(at.time, motion.matches ? 0 : time);
     // Dot size follows the spacing, so the picture keeps its weight at any size.
-    const spacing = Math.sqrt((600000 * (count - extra)) / (pictured * (drawn - extra))) * scale;
+    const shown = Math.min(drawn, room);
+    const spacing = Math.sqrt((600000 * (count - extra)) / (pictured * (shown - extra))) * scale;
     gl.uniform1f(at.size, spacing * 1.1);
     gl.uniform2f(at.gaze, gazeX, gazeY);
     gl.uniform3f(at.pointer, px, py, presence);
     gl.uniform1f(at.reach, reach);
+    gl.uniform2f(at.eyes, eyesX, eyesY);
     gl.uniform2f(at.scan, scanAt, motion.matches ? 0 : scanning);
     gl.uniform4f(at.face, now.bald, Math.max(now.shut, motion.matches ? 0 : blink), now.smile, now.glasses);
     gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
@@ -519,7 +529,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     gl.depthMask(false);
     gl.uniform1f(at.cover, 0);
     gl.uniform1f(at.solid, 0);
-    gl.drawArrays(gl.POINTS, 0, drawn);
+    gl.drawArrays(gl.POINTS, 0, shown);
   };
 
   // A coarse map of where the head is, to tell how much of it is under the cursor.
@@ -570,7 +580,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
 
     // The opening sits exactly on the cursor, with no easing. Only its strength and size are eased.
     // Measured every frame, so it also stays put under the cursor while the page scrolls.
-    const following = touching && state === 'idle';
+    const following = touching && state !== 'analyse';
     if (following) locate();
     presence += (+following - presence) * Math.min(1, dt * 12);
     // Smaller and gentler toward the border. The outline sits behind the turning point, so it moves against the turn.
@@ -580,9 +590,18 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     const lazy = Math.min(1, dt * 3.5);
     const dx = px - 456, dy = py - 590, far = Math.hypot(dx, dy) + 1;
     const lean = following ? (TURN * Math.tanh(far / 600)) / far : 0;
-    const lookX = dx * lean, lookY = dy * lean;
+    const reading = state === 'reading';
+    const lookX = reading ? READ_POSE[0] : dx * lean, lookY = reading ? READ_POSE[1] : dy * lean;
     gazeX += (lookX - gazeX) * lazy;
     gazeY += (lookY - gazeY) * lazy;
+    if (reading && time > jumpAt) {
+      // On to the next few words, or back to the start of the next line.
+      if (++word > READ_JUMPS) { word = 0; line = (line + 1) % READ_LINES; }
+      jumpAt = time + (word ? 0.22 + Math.random() * 0.2 : 0.4);
+    }
+    const quick = Math.min(1, dt * 28);
+    eyesX += ((reading ? -10 + (20 * word) / READ_JUMPS : 0) - eyesX) * quick;
+    eyesY += ((reading ? 2 + line * 1.8 : 0) - eyesY) * quick;
     // A new sweep always starts at the top.
     if (state === 'analyse') {
       scanAt += ((SCAN_TO - SCAN_FROM) / SCAN_TIME) * dt;
@@ -616,7 +635,8 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
       pos.fill(0);
       vel.fill(0);
       moved = true;
-      awake = presence = gazeX = gazeY = 0;
+      awake = presence = 0;
+      [gazeX, gazeY] = state === 'reading' ? READ_POSE : [0, 0];
       draw();
     } else if (visible && !document.hidden) {
       last = performance.now();
@@ -660,6 +680,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     setState(next) {
       if (next === 'analyse' && state !== 'analyse' && scanning < 0.05) scanAt = SCAN_FROM;
       state = next;
+      if (motion.matches) run();
     },
     setFace(next) { face = { ...face, ...next }; if (!raf) run(); },
     scatter: () => scatter(),

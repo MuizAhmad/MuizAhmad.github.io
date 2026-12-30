@@ -1,0 +1,213 @@
+---
+// A playable version of the reaction time circuit. The rules live in scripts/reaction-game.ts.
+const SEGMENTS = ['14,4 46,4 41,11 19,11', '48,6 48,47 41,43 41,13', '48,53 48,94 41,87 41,57', '14,96 46,96 41,89 19,89', '12,53 12,94 19,87 19,57', '12,6 12,47 19,43 19,13', '16,50 20,46 40,46 44,50 40,54 20,54'];
+const STATES = [
+  ['WAITING', 'Press a button to start'],
+  ['COUNTDOWN', 'Red, yellow, green'],
+  ['ANTICIPATION', 'Random wait, up to 5 s', 'Too early? Back to COUNTDOWN'],
+  ['LIGHT_UP', 'White lights on, timer runs'],
+  ['GAME_END', 'Show the winning time', 'Press for a new COUNTDOWN'],
+];
+---
+
+<reaction-game>
+  <section class="game" aria-labelledby="play">
+    <div class="top">
+      <h2 id="play">Play it</h2>
+      <button type="button" class="sound" aria-pressed="false">
+        <svg viewBox="0 0 56 28" width="56" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round">
+          <path d="M1 20h11M44 20h11" /><circle cx="15" cy="20" r="3" /><circle cx="41" cy="20" r="3" /><path class="lever" d="M18 20h20" />
+        </svg>
+        Buzzer sound
+      </button>
+    </div>
+
+    <div class="board">
+      <div class="lights" aria-hidden="true">
+        <i class="led red"></i><i class="led yellow"></i><i class="led green"></i>
+      </div>
+      <svg class="display" viewBox="0 0 268 112" aria-hidden="true">
+        <rect width="268" height="112" rx="3" />
+        <g transform="translate(16 6) skewX(-4)">
+          {[0, 1, 2, 3].map((d) => <g class="digit" transform={`translate(${d * 60} 0)`}>{SEGMENTS.map((points) => <polygon points={points} />)}</g>)}
+        </g>
+      </svg>
+      {([[1, 'A'], [2, 'L']] as const).map(([player, key]) => (
+        <div class:list={['player', `p${player}`]}>
+          <i class="led white" aria-hidden="true"></i>
+          <button type="button" class="press" data-player={player} aria-keyshortcuts={key}><span class="cap"></span><span class="sr-only">Player {player} button</span></button>
+          <span class="name" aria-hidden="true">Player {player}<kbd>{key}</kbd></span>
+        </div>
+      ))}
+      <p class="status" role="status">Press either button to start. You can play alone.</p>
+    </div>
+
+    <div class="machine">
+      <h3 class="sr-only">The five states of the program</h3>
+      <ol>
+        {STATES.map(([name, does, back], i) => <li data-state={name} aria-current={i === 0 ? 'step' : undefined}><code>{name}</code><span>{does}</span>{back && <span class="back">{back}</span>}</li>)}
+      </ol>
+      <p class="loop early"><span>Pressed too early</span></p>
+      <p class="loop again"><span>Press to play again</span></p>
+    </div>
+    <p class="note">Same rules and timings as my Arduino code. Your screen and browser add delay that the real circuit does not have, so expect a slower score here.</p>
+  </section>
+  <noscript><p>The game needs JavaScript. You can also run the circuit in Wokwi, linked on this page.</p></noscript>
+</reaction-game>
+
+<script>
+  import { createGame, DIGITS } from '../scripts/reaction-game';
+  import type { Player } from '../scripts/reaction-game';
+
+  customElements.define('reaction-game', class extends HTMLElement {
+    connectedCallback() {
+      const all = <T extends Element>(selector: string) => [...this.querySelectorAll<T>(selector)];
+      const lights = all('.lights .led'), whites = all('.led.white'), digits = all('.digit'), steps = all('[data-state]');
+      const status = this.querySelector('.status')!;
+      const say = (text: string) => { status.textContent = text; };
+
+      const sound = this.querySelector('.sound')!;
+      let audio: AudioContext | undefined;
+      sound.addEventListener('click', () => {
+        const on = sound.getAttribute('aria-pressed') !== 'true';
+        sound.setAttribute('aria-pressed', String(on));
+        if (on) (audio ??= new AudioContext()).resume();
+      });
+
+      let early = false;
+      const game = createGame({
+        state(state) {
+          for (const step of steps) {
+            if ((step as HTMLElement).dataset.state === state) step.setAttribute('aria-current', 'step');
+            else step.removeAttribute('aria-current');
+          }
+          if (state === 'COUNTDOWN') { say(early ? 'Too early! The countdown starts again.' : 'Get ready.'); early = false; }
+          if (state === 'ANTICIPATION') say('Wait for the white lights.');
+          if (state === 'LIGHT_UP') say('Press!');
+        },
+        countdown: (light, on) => lights[light].classList.toggle('on', on),
+        white: (player, on) => whites[player - 1].classList.toggle('on', on),
+        display(value) {
+          const text = value === null ? '    ' : String(value).padStart(4);
+          digits.forEach((digit, i) => {
+            const pattern = text[i] === ' ' ? 0 : DIGITS[Number(text[i])];
+            [...digit.children].forEach((segment, s) => segment.classList.toggle('on', Boolean(pattern & (2 << s))));
+          });
+        },
+        beep() {
+          if (!audio || sound.getAttribute('aria-pressed') !== 'true') return;
+          const tone = audio.createOscillator(), volume = audio.createGain();
+          tone.type = 'square';
+          tone.frequency.value = 2300;
+          volume.gain.value = 0.04;
+          tone.connect(volume).connect(audio.destination);
+          tone.start();
+          tone.stop(audio.currentTime + 0.2);
+        },
+        falseStart() { early = true; },
+        won: (player, time) => say(`Player ${player}: ${time}\u00a0ms. My average on the real circuit is 190\u00a0ms.`),
+      });
+
+      for (const button of all<HTMLButtonElement>('.press')) {
+        const player = Number(button.dataset.player) as Player;
+        const down = (at: number) => { button.classList.add('down'); game.press(player, at); };
+        const up = () => { button.classList.remove('down'); game.release(player); };
+        let real = false;   // a press already handled, so its click is not counted again
+        button.addEventListener('pointerdown', (e) => {
+          if (e.button) return;
+          button.setPointerCapture(e.pointerId);
+          real = true;
+          down(e.timeStamp);
+        });
+        for (const end of ['pointerup', 'pointercancel'] as const) button.addEventListener(end, up);
+        button.addEventListener('keydown', (e) => {
+          if (e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return;
+          real = true;
+          down(e.timeStamp);
+        });
+        button.addEventListener('keyup', up);
+        button.addEventListener('blur', up);
+        // Screen readers and voice control send a click alone.
+        button.addEventListener('click', (e) => {
+          if (!real) { down(e.timeStamp); up(); }
+          real = false;
+        });
+        // A and L work once the game has focus, so two people can share a keyboard.
+        const key = player === 1 ? 'a' : 'l';
+        this.addEventListener('keydown', (e) => {
+          if (e.key.toLowerCase() === key && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) down(e.timeStamp);
+        });
+        this.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === key) up(); });
+      }
+    }
+  });
+</script>
+
+<style>
+  reaction-game { display: block; }
+  /* The board is black in both themes, so the white lights can be seen. */
+  .game { --line-on-board: #6e6e6e; background: #000; color: #fff; padding: clamp(1rem, 2.6vw, 2rem); border: 1px solid var(--line); }
+  .game :focus-visible { outline-color: #fff; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  h2 { font-size: 1.5rem; }
+  .sound { min-height: 44px; padding: 0; font: inherit; color: #fff; background: none; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 0.6rem; }
+  .lever { transform-box: view-box; transform-origin: 15px 20px; transform: rotate(-32deg); transition: transform 180ms ease-out; }
+  .sound[aria-pressed='true'] .lever { transform: none; }
+  @media (prefers-reduced-motion: reduce) { .lever { transition: none; } }
+  .sound:hover { color: #2fb6c4; }
+  .sound:active { opacity: 0.7; }
+
+  .board { display: grid; grid-template: 'lights lights' auto 'display display' auto 'status status' auto 'one two' auto / 1fr 1fr; justify-items: center; align-items: center; gap: 1.25rem 1rem; padding: 1rem 0 1.5rem; }
+  .lights { grid-area: lights; display: flex; gap: 1.5rem; }
+  .led { display: block; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--led); position: relative; }
+  .led::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--led); opacity: 0; box-shadow: 0 0 1.6rem 0.35rem var(--led); }
+  .led.on::before { opacity: 1; }
+  .red { --led: #ff4238; } .yellow { --led: #ffc21a; } .green { --led: #2fd160; }
+  .white { --led: #fff; width: 4.5rem; height: 4.5rem; }
+
+  .display { grid-area: display; width: min(100%, 21rem); }
+  .display rect { fill: #0c0c0c; stroke: var(--line-on-board); }
+  polygon { fill: #242424; }
+  polygon.on { fill: #ff4238; }
+
+  .player { display: grid; justify-items: center; gap: 1rem; }
+  .p1 { grid-area: one; } .p2 { grid-area: two; }
+  .press { width: 7rem; height: 7rem; padding: 0; display: grid; place-items: center; background: #1c1c1c; border: 2px solid var(--line-on-board); border-radius: 6px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .press:hover { border-color: #fff; }
+  .cap { width: 4.25rem; height: 4.25rem; border-radius: 50%; background: #d7322e; box-shadow: 0 5px 0 #7d1a17; transform: translateY(-3px); }
+  .down .cap { transform: translateY(2px); box-shadow: none; }
+  kbd { margin-left: 0.5rem; padding: 0.05rem 0.45rem; font: inherit; font-size: 0.9rem; border: 1px solid var(--line-on-board); border-radius: 3px; }
+  @media (pointer: coarse) { kbd { display: none; } }
+  .status { grid-area: status; margin: 0; min-height: 2.8em; max-width: 34rem; display: grid; place-items: center; text-align: center; font-size: 1.15rem; line-height: 1.4; }
+  .note { margin: 1.25rem 0 0; font-size: 0.95rem; line-height: 1.5; color: #b8b8b8; max-width: 44rem; }
+
+  /* The program's states, wired up like a drawing. */
+  .machine { position: relative; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+  li { position: relative; padding: 0.5rem 0.75rem; border: 1px solid var(--line-on-board); background: #000; color: #b8b8b8; }
+  li:not(:last-child)::after { content: ''; position: absolute; left: 1.5rem; top: 100%; height: 0.75rem; border-left: 1px solid var(--line-on-board); }
+  li code { display: block; font-family: var(--font-heading); font-weight: 600; font-size: 0.95rem; line-height: 1.3; }
+  li span { display: block; font-size: 0.875rem; line-height: 1.35; }
+  li[aria-current] { background: #fff; border-color: #fff; color: #000; }
+  /* Two ways lead back to COUNTDOWN: drawn as routes when there is room, said in words when not. */
+  .loop { display: none; }
+
+  @media (min-width: 700px) {
+    .board { grid-template: '. lights .' auto 'one display two' auto 'one status two' auto / 1fr minmax(0, 2.2fr) 1fr; gap: 1.25rem; padding: 0.5rem 0 2rem; }
+    .machine { padding: 2.5rem 0; }
+    ol { grid-template-columns: repeat(5, 1fr); grid-auto-rows: auto; gap: 1.25rem; }
+    li:not(:last-child)::after { left: 100%; top: 50%; width: 1.25rem; height: 0; border: 0; border-top: 1px solid var(--line-on-board); }
+    li { padding: 0.6rem 0.65rem; }
+    li code { font-size: clamp(0.72rem, 1.02vw, 0.95rem); }
+    li .back { display: none; }
+    .loop { display: block; position: absolute; margin: 0; font-size: 0.85rem; line-height: 1.3; color: #b8b8b8; border: 1px solid var(--line-on-board); }
+    .loop span { position: absolute; width: max-content; left: 50%; transform: translate(-50%, -50%); background: #000; padding: 0 0.6rem; }
+    .loop::before { content: ''; position: absolute; border: 4.5px solid transparent; }
+    .early { left: 30%; right: 50%; top: 1.1rem; height: 1.4rem; border-bottom: 0; }
+    .early span { top: 0; }
+    .early::before { left: -5px; bottom: 0; border-top-color: #b8b8b8; border-bottom: 0; }
+    .again { left: 30%; right: 10%; bottom: 1.1rem; height: 1.4rem; border-top: 0; }
+    .again span { top: 100%; }
+    .again::before { left: -5px; top: 0; border-bottom-color: #b8b8b8; border-top: 0; }
+  }
+</style>

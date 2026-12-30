@@ -10,6 +10,10 @@ const projects = defineCollection({
     summary: z.string(),
     cover: image().optional(),
     coverAlt: z.string().optional(),
+    date: z.string().optional(),
+    kind: z.string().optional(),
+    skills: z.array(z.string()).default([]),
+    links: z.array(z.object({ label: z.string(), url: z.url() })).default([]),
     /** Upcoming work: labelled "In progress", with no page of its own. */
     inProgress: z.boolean().default(false),
   }),
