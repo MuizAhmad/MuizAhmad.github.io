@@ -1,0 +1,55 @@
+---
+// The shell of every page except home: top bar, large title, contact at the bottom.
+import Base from './Base.astro';
+import ThemeSwitch from '../components/ThemeSwitch.astro';
+import Spotlight from '../components/Spotlight.astro';
+import ContactLinks from '../components/ContactLinks.astro';
+import { BLOG } from '../site';
+
+interface Props {
+  title: string;
+  /** Browser tab title, when it should say more than the page title. */
+  tab?: string;
+  description: string;
+  lede?: string;
+  /** Small line under the title, such as a date. */
+  note?: string;
+  noindex?: boolean;
+}
+const { title, tab = `${title}, Muiz Ahmad`, description, lede, note, noindex } = Astro.props;
+---
+
+<Base title={tab} description={description} noindex={noindex}>
+  <Spotlight />
+  <header class="bar">
+    <a class="home" href={import.meta.env.BASE_URL}>muiz<span class="sr-only">, home page</span></a>
+    <div class="tools">
+      <a class="blog" href={BLOG} aria-current={Astro.url.pathname === BLOG ? 'page' : undefined}>Blog</a>
+      <ThemeSwitch />
+    </div>
+  </header>
+
+  <main>
+    <div class="title">
+      <h1>{title}</h1>
+      {lede && <p>{lede}</p>}
+      {(note || Astro.slots.has('note')) && <p class="note"><slot name="note">{note}</slot></p>}
+    </div>
+    <slot />
+  </main>
+  <ContactLinks />
+</Base>
+
+<style>
+  .bar { display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) var(--gutter); }
+  .home { font-family: var(--font-heading); font-weight: 600; font-size: 2rem; line-height: 1.4; letter-spacing: -0.02em; text-decoration: none; }
+  .tools { display: flex; align-items: center; gap: var(--space-3); }
+  .blog { padding: 0.55rem 0; }
+  .blog[aria-current] { text-decoration-thickness: 3px; }
+
+  main { padding: var(--space-2) var(--gutter) 0; }
+  h1 { font-size: clamp(2.4rem, 7.4vw, 7rem); line-height: 1; overflow-wrap: break-word; }
+  .title { padding-bottom: var(--space-4); }
+  .title p { margin: 0.9rem 0 0; font-size: clamp(1.15rem, 1.7vw, 1.5rem); line-height: 1.4; }
+  .title .note { margin-top: 0.35rem; font-size: 1.0625rem; color: var(--ink-soft); }
+</style>

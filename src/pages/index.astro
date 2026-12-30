@@ -8,7 +8,7 @@ import Age from '../components/Age.astro';
 import ThemeSwitch from '../components/ThemeSwitch.astro';
 import Spotlight from '../components/Spotlight.astro';
 import ContactLinks from '../components/ContactLinks.astro';
-import { EMAIL, RESUME } from '../site';
+import { BLOG, EMAIL, RESUME } from '../site';
 
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -25,7 +25,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <ParticleName />
         <Age />
       </header>
-      <div class="switch"><ThemeSwitch /></div>
+      <div class="switch"><a href={BLOG}>Blog</a><ThemeSwitch /></div>
 
       <div class="face"><ParticlePortrait /></div>
 
@@ -83,7 +83,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .stage { display: grid; grid-template-columns: 1fr auto; padding-top: var(--space-2); }
   .who { padding-left: var(--gutter); --name-size: 3.75rem; }
   .who :global(.age) { font-size: 0.95rem; }
-  .switch { padding-right: var(--gutter); }
+  /* The switch shares the row of the name, above the end of the age line. */
+  .who { grid-area: 1 / 1 / 2 / -1; }
+  .switch { grid-area: 1 / 2; z-index: 1; align-self: start; display: flex; align-items: center; gap: var(--space-3); padding-right: var(--gutter); }
+  .switch > a { padding: 0.55rem 0; }
+  @media (max-width: 479px) { .switch { gap: 0.75rem; } .switch :global(.theme-switch svg) { width: 40px; } }
+  @media (max-width: 359px) { .switch :global(.theme-switch svg) { display: none; } }
   .face { grid-column: 1 / -1; --portrait-height: min(46svh, 104vw); margin-top: -0.5rem; }
   .intro, .work { grid-column: 1 / -1; padding-inline: var(--gutter); }
   .intro { max-width: 38rem; }

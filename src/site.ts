@@ -2,7 +2,10 @@
 export const EMAIL = 'muiz.ahmad101@gmail.com';
 export const GITHUB = 'https://github.com/MuizAhmad';
 export const LINKEDIN = 'https://www.linkedin.com/in/muiz-ahmad1';
-export const RESUME = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/muiz-ahmad-resume.pdf`;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+export const RESUME = `${base}/muiz-ahmad-resume.pdf`;
+export const BLOG = `${base}/blog/`;
+export const RSS = `${base}/rss.xml`;
 /** Noon on 25 May 2007 in Toronto. */
 export const BORN = Date.UTC(2007, 4, 25, 16);
 

@@ -22,4 +22,17 @@ const projects = defineCollection({
   }),
 });
 
-export const collections = { projects };
+const blog = defineCollection({
+  // Files starting with an underscore, like the template, are skipped.
+  loader: glob({ pattern: '[^_]*.md', base: './src/content/blog' }),
+  schema: z.object({
+    title: z.string(),
+    summary: z.string(),
+    date: z.coerce.date(),
+    updated: z.coerce.date().optional(),
+    /** Drafts show up in `npm run dev` and are left out of the published site. */
+    draft: z.boolean().default(false),
+  }),
+});
+
+export const collections = { projects, blog };

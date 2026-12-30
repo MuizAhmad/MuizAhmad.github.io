@@ -1,0 +1,38 @@
+---
+import Page from '../../layouts/Page.astro';
+import { getPosts, isoDate, longDate } from '../../posts';
+import { BLOG, RSS } from '../../site';
+const posts = await getPosts();
+---
+
+<Page title="Blog" description="Blog posts by Muiz Ahmad, a mechatronics engineering student at McMaster University.">
+  {posts.length ? (
+    <ol>
+      {posts.map(({ id, data }) => (
+        <li>
+          <time datetime={isoDate(data.date)}>{longDate(data.date)}</time>
+          <div>
+            <h2><a href={`${BLOG}${id}/`}>{data.title}</a></h2>
+            <p>{data.summary}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  ) : <p class="empty">No posts yet.</p>}
+  <p class="feed">Follow the <a href={RSS}>RSS feed</a> in a reader app to see new posts when they come out.</p>
+</Page>
+
+<style>
+  ol { margin: 0 0 var(--space-4); padding: 0; list-style: none; border-top: 2px solid var(--ink); }
+  li { padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+  time { color: var(--ink-soft); }
+  h2 { font-size: clamp(1.5rem, 2.6vw, 2.5rem); }
+  h2 a { text-decoration-color: transparent; }
+  h2 a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+  li p { margin: 0.4rem 0 0; max-width: 46rem; }
+  .empty { margin: 0; font-family: var(--font-heading); font-weight: 600; font-size: clamp(1.5rem, 2.6vw, 2.5rem); line-height: 1.2; }
+  .feed { margin: 0.75rem 0 0; }
+  @media (min-width: 900px) {
+    li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); column-gap: clamp(2rem, 4vw, 5rem); align-items: baseline; }
+  }
+</style>

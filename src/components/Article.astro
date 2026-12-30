@@ -1,0 +1,41 @@
+---
+// Written content, on project pages and blog posts. Styles whatever Markdown produces.
+---
+
+<article><slot /></article>
+
+<style>
+  article :global(h2) { margin: var(--space-4) 0 0.6rem; font-size: 1.75rem; }
+  article :global(p) { margin: 0 0 1rem; text-wrap: pretty; }
+  article :global(p:has(> img)) { margin: var(--space-3) 0; font-size: 0.95rem; line-height: 1.45; color: var(--ink-soft); }
+  article :global(p > img) { display: block; width: 100%; height: auto; margin-bottom: 0.5rem; }
+  article :global(p:has(> img) em) { font-style: normal; }
+  /* Two pictures in a row, sharing a caption. */
+  article :global(p:has(> img + img)) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  article :global(p:has(> img + img) img) { height: 100%; margin: 0; aspect-ratio: 1; object-fit: cover; background: #fff; }
+  article :global(p:has(> img + img) em) { grid-column: 1 / -1; }
+  article :global(ul) { margin: 0 0 1rem; padding-left: 1.15rem; }
+  article :global(li + li) { margin-top: 0.35rem; }
+  article :global(code) { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.92em; }
+  article > :global(h2:first-child) { margin-top: 0; }
+  article :global(table) { width: 100%; margin: 0 0 1.25rem; border-collapse: collapse; font-size: 1rem; line-height: 1.4; }
+  article :global(:is(th, td)) { padding: 0.55rem 0.75rem 0.55rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  article :global(th) { border-color: var(--ink); }
+  article :global(pre) { margin: 0 0 1.25rem; padding: 1rem 1.15rem; overflow-x: auto; border: 1px solid var(--line); font-size: 0.95rem; line-height: 1.55; }
+  article :global(blockquote) { margin: 0 0 1.25rem; padding-left: 1.15rem; border-left: 3px solid var(--ink); }
+  article :global(ol) { margin: 0 0 1rem; padding-left: 1.5rem; }
+  article :global(h3) { margin: var(--space-3) 0 0.4rem; font-size: 1.3rem; }
+
+  /* The full width of the screen: headings on the left, and what they are about on the right. */
+  @media (min-width: 900px) {
+    article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); column-gap: clamp(2rem, 4vw, 5rem); }
+    article > :global(*) { grid-column: 2; }
+    article > :global(h2) { grid-column: 1; font-size: clamp(1.6rem, 2.3vw, 2.4rem); }
+    article > :global(h2 + *) { margin-top: var(--space-4); }
+    article > :global(:is(p, ul, ol, pre, blockquote):not(:has(> img))) { max-width: 46rem; }
+    article > :global(table) { max-width: 60rem; }
+    /* A picture on its own never gets taller than the screen, or larger than its file. */
+    article :global(p > img:only-of-type) { width: auto; max-width: 100%; max-height: 80vh; }
+    article > :global(:is(h2, h2 + *):is(:first-child, h2:first-child + *)) { margin-top: 0; }
+  }
+</style>

@@ -1,0 +1,26 @@
+---
+import { render } from 'astro:content';
+import Page from '../../layouts/Page.astro';
+import Article from '../../components/Article.astro';
+import { getPosts, isoDate, longDate } from '../../posts';
+import { BLOG } from '../../site';
+
+export async function getStaticPaths() {
+  return (await getPosts()).map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+const { post } = Astro.props;
+const { title, summary, date, updated, draft } = post.data;
+const { Content } = await render(post);
+---
+
+<Page title={title} lede={summary} description={summary} noindex={draft}>
+  <Fragment slot="note">
+    {draft && 'Draft. '}<time datetime={isoDate(date)}>{longDate(date)}</time>{updated && <>. Updated <time datetime={isoDate(updated)}>{longDate(updated)}</time></>}
+  </Fragment>
+  <Article><Content /></Article>
+  <p class="all"><a href={BLOG}>All posts</a></p>
+</Page>
+
+<style>
+  .all { margin: var(--space-4) 0 0; }
+</style>

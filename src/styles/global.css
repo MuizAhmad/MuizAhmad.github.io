@@ -54,3 +54,6 @@ a:hover { color: var(--accent); }
 a:active { opacity: 0.7; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Code in posts: the highlighter writes both colours, and the theme picks one. */
+:root[data-theme='dark'] :is(.astro-code, .astro-code span) { color: var(--shiki-dark) !important; background-color: var(--shiki-dark-bg) !important; }

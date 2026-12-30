@@ -1,0 +1,24 @@
+---
+// GitHub Pages shows this for any address that does not exist. The display is the one from the reaction time game.
+import Page from '../layouts/Page.astro';
+import { SEGMENTS } from '../segments';
+import { BLOG } from '../site';
+const digits = ['', 'bcfg', 'abcdef', 'bcfg'];
+---
+
+<Page title="Page not found" lede="The address may have a typo, or the page may have moved." description="This page does not exist." noindex>
+  <p class="links"><a href={import.meta.env.BASE_URL}>See my projects</a><a href={BLOG}>Read the blog</a></p>
+  <svg viewBox="0 0 268 112" role="img" aria-label="A four-digit display showing 404">
+    <g transform="translate(14 6) skewX(-4)">
+      {digits.map((lit, d) => <g transform={`translate(${d * 60 + 4} 0)`}>{SEGMENTS.map((points, s) => <polygon points={points} class:list={{ on: lit.includes('abcdefg'[s]) }} />)}</g>)}
+    </g>
+  </svg>
+</Page>
+
+<style>
+  .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-3); font-size: 1.25rem; }
+  .links a { padding: 0.55rem 0; }
+  svg { display: block; width: 100%; max-height: 62vh; background: #000; border: 1px solid var(--line); }
+  polygon { fill: #242424; }
+  .on { fill: #ff4238; }
+</style>
