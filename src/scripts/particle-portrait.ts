@@ -50,6 +50,10 @@ const vec3 SKULL = vec3(456.0, 485.0, -262.0), RADII = vec3(280.0, 284.0, 335.0)
 const vec3 PIVOT = vec3(456.0, 580.0, -210.0);   // must match tools/build-portrait.py
 
 const float REACH = 0.5;   // size of the opening around the cursor
+// Dark mode only, the light on the nose. More of any of these makes it look slimmer.
+const float NOSE_SHADE = 0.4;    // how dark its sides are, 0 to 1
+const float NOSE_CREASE = 0.7;    // how dark the thin line beside it is, 0 to 1
+const float NOSE_RIDGE = 0.15;    // how much brighter the ridge is
 
 float is(float id) { return 1.0 - step(0.5, abs(aLook.z * 255.0 - id)); }
 
@@ -153,7 +157,20 @@ void main() {
   // Shade is carried by how solid each fine grain is, not by its size.
   // On dark, grains are light on a black solid; on light, they are its shadow.
   float ink = mix(1.15 * pow(1.0 - tone, 1.6), 0.03 + 1.2 * pow(tone, 1.75), uDark);
-  ink += rim * mix(0.3, 0.75, uDark);
+  // The outline is darker on a light page and brighter on a dark one. Not so the nose, which would glow
+  // along its steep sides and look round. On dark it is shaded the way it is on light: a bright ridge,
+  // sides that fall into shade, and a thin dark crease where it meets the cheek.
+  // This goes for every dot there, from the photo and from the scan.
+  float across = abs(aHome.x - 446.0);   // distance from the middle of the nose
+  float line = 42.0 + (aHome.y - 600.0) * 0.2 + 8.0 * smoothstep(700.0, 740.0, aHome.y);   // where the crease runs
+  float nose = smoothstep(570.0, 650.0, aHome.y) * smoothstep(795.0, 765.0, aHome.y) * smoothstep(110.0, 85.0, across);
+  float ridge = across / 20.0;
+  float shade = smoothstep(line - 34.0, line - 4.0, across) * smoothstep(line + 10.0, line, across);
+  float crease = (across - line) / 6.0;
+  crease = exp(-crease * crease) * smoothstep(585.0, 610.0, aHome.y) * smoothstep(760.0, 738.0, aHome.y) * mix(0.1, 1.0, smoothstep(665.0, 710.0, aHome.y));
+  ink += rim * mix(0.3, 0.75 * (1.0 - nose), uDark);
+  ink *= 1.0 + uDark * nose * (NOSE_RIDGE * exp(-ridge * ridge) - NOSE_SHADE * shade);
+  ink *= 1.0 - uDark * NOSE_CREASE * crease;
   ink += near * 0.4;
   float grain = fract(aSeed * 91.7);
   ink *= (0.88 + 0.12 * sin(uTime * 1.3 + aSeed * 40.0)) * (0.7 + 0.6 * grain);

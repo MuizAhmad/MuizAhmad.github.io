@@ -1,5 +1,6 @@
 ---
 // A slim, endless strip of the tools Muiz uses. It pauses under the cursor and shows the name above the icon.
+// Drag it, flick it or scroll it sideways to move it by hand. Without JavaScript it still slides by itself.
 // To add a tool: put a one-colour SVG in src/assets/tools/ and add a line here, [file name, name to show].
 const TOOLS = [
   ['python', 'Python'],
@@ -27,7 +28,7 @@ const icons = TOOLS.map(([file, name]) => {
 });
 ---
 
-<section aria-labelledby="tools" tabindex="0">
+<section class="strip" aria-labelledby="tools" tabindex="0">
   <h2 id="tools" class="sr-only">Tools I use</h2>
   {/* Each shape is stored once and used in both copies of the list. The second copy makes the loop seamless. */}
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -44,8 +45,106 @@ const icons = TOOLS.map(([file, name]) => {
   </div>
 </section>
 
+<script>
+  // The CSS animation below does the sliding. This moves that same animation by hand, then gives it back.
+  const GLIDE = 0.7;   // how long a flick keeps going, roughly, in seconds. Higher glides further.
+  const FASTEST = 4000;   // pixels per second
+
+  const strip = document.querySelector<HTMLElement>('.strip')!;
+  const track = strip.querySelector<HTMLElement>('.track')!;
+  let held = false;    // a finger or the mouse button is down on the strip
+  let over = false;    // the mouse is above the strip
+  let lastX = 0;
+  let pulled = 0;      // pixels moved by hand since the last frame. Positive is to the left, the way it slides.
+  let speed = 0;       // pixels per second
+  let last = 0;
+  let frame = 0;
+
+  // Undefined when the visitor asks for reduced motion: there is nothing to move then.
+  const slide = () => track.getAnimations()[0];
+  const loop = () => Number(slide()!.effect!.getComputedTiming().duration);   // milliseconds for one round
+  const cruise = () => (track.offsetWidth / 2 / loop()) * 1000;   // its own speed
+  const resting = () => over || strip.matches(':focus-visible');
+
+  function step(now: number) {
+    frame = 0;
+    const motion = slide();
+    if (!motion) return;
+    const dt = Math.min(Math.max(now - last, 1), 50) / 1000;
+    last = now;
+    const target = resting() ? 0 : cruise();
+
+    let moved = pulled;
+    if (held) speed += (pulled / dt - speed) * 0.3;   // remember how fast the hand is going, for the flick
+    else {
+      speed += (target - speed) * (1 - Math.exp(-dt / GLIDE));
+      moved += speed * dt;
+    }
+    speed = Math.min(Math.max(speed, -FASTEST), FASTEST);
+    pulled = 0;
+
+    const time = Number(motion.currentTime) + (moved / (track.offsetWidth / 2)) * loop();
+    motion.currentTime = ((time % loop()) + loop()) % loop();
+
+    if (held || Math.abs(target - speed) > 1) frame = requestAnimationFrame(step);
+    else if (target) motion.play();   // back at its own speed: the browser takes over again
+    else speed = 0;
+  }
+
+  function wake() {
+    const motion = slide();
+    if (frame || !motion) return;
+    if (motion.playState === 'running') speed = cruise();
+    motion.pause();
+    last = performance.now();
+    frame = requestAnimationFrame(step);
+  }
+
+  strip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary || !slide()) return;
+    wake();
+    held = true;
+    speed = 0;
+    pulled = 0;
+    lastX = e.clientX;
+    // Keeps the drag going when the pointer leaves the strip. The icon holds it, so its name stays visible.
+    ((e.target as Element).closest('li') ?? strip).setPointerCapture(e.pointerId);
+    strip.classList.add('held');
+  });
+  strip.addEventListener('pointermove', (e) => {
+    if (!held || !e.isPrimary) return;
+    pulled += lastX - e.clientX;
+    lastX = e.clientX;
+  });
+  strip.addEventListener('lostpointercapture', () => { held = false; strip.classList.remove('held'); wake(); });
+
+  strip.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { over = true; wake(); } });
+  strip.addEventListener('pointerleave', () => { over = false; wake(); });
+  strip.addEventListener('focus', wake);
+  strip.addEventListener('blur', wake);
+
+  // Sideways on a trackpad, or Shift with a mouse wheel. Up and down still scrolls the page.
+  strip.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !slide()) return;
+    e.preventDefault();
+    wake();
+    speed = 0;
+    pulled += e.deltaX;
+  }, { passive: false });
+  strip.addEventListener('keydown', (e) => {
+    const way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!way || !slide()) return;
+    e.preventDefault();
+    wake();
+    speed = way * 400;
+  });
+</script>
+
 <style>
   section { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  /* Sideways drags move the strip; up and down still scrolls the page. */
+  section { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  section.held { cursor: grabbing; }
   section:focus-visible { outline-offset: -3px; mask-image: none; }
   .track { display: flex; width: max-content; animation: slide 60s linear infinite; }
   section:is(:hover, :focus-visible) .track { animation-play-state: paused; }
@@ -62,7 +161,7 @@ const icons = TOOLS.map(([file, name]) => {
 
   /* Without motion: everything at once, with its name. */
   @media (prefers-reduced-motion: reduce) {
-    section { mask-image: none; }
+    section { mask-image: none; cursor: auto; }
     .track { animation: none; width: auto; }
     .copy { display: none; }
     ul { flex-wrap: wrap; justify-content: center; min-width: 0; width: 100%; }

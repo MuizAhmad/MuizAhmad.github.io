@@ -150,8 +150,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
 
   /*
-   * Parallax on the way to the contact page. The further back a layer is, the slower it leaves:
-   * the face sinks behind the projects, and the contact page slides over both.
+   * Parallax on the way to the contact page: the whole stage moves as one piece, a little slower than
+   * the scroll, so the contact page slides over it. The head stays put among the things around it.
    * Browsers without scroll-driven animation simply scroll.
    */
   main { position: relative; min-height: 100svh; padding-bottom: calc(var(--below, 0rem) + 8svh); overflow-y: clip; view-timeline: --home block; }
@@ -160,21 +160,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   /* The timeline goes through a variable: the build folds a plain one into the shorthand, which browsers reject. */
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
-      .stage { --depth: 10; }
-      .stage, .face, .who, .intro, .switch, .work, .tools { animation: sink linear both; --timeline: --home; animation-timeline: var(--timeline); animation-range: exit 0% exit 100%; }
-      /* On small screens only the projects are in view by then, so everything moves as one. */
-      @media (max-width: 1099px) { .face, .who, .intro, .switch, .work, .tools { animation: none; } }
-      @media (min-width: 1100px) {
-        .stage { animation: none; }
-        .face { --depth: 70; animation-name: sink, dissolve; }
-        .who, .intro, .switch { --depth: 35; }
-        .work, .tools { --depth: 10; }
-      }
+      .stage { animation: sink linear both; --timeline: --home; animation-timeline: var(--timeline); animation-range: exit 0% exit 100%; }
     }
   }
-  /* Behind the projects the face dissolves, so it never hangs out below them. */
-  @keyframes dissolve { 0%, 38% { opacity: 1; } 58%, 100% { opacity: 0; } }
-  @keyframes sink { to { translate: 0 calc(var(--depth) * 1svh); } }
+  @keyframes sink { to { translate: 0 10svh; } }
 
   @media (prefers-reduced-motion: reduce) {
     .panel { transition: none !important; }
