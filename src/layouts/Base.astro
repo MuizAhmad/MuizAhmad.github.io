@@ -42,6 +42,23 @@ const url = new URL(Astro.url.pathname, Astro.site);
     <link rel="icon" type="image/png" sizes="96x96" href={`${base}/favicon.png?v=2`} />
     <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png?v=2`} />
     <script is:inline>
+      // Makes the browser's zoom work on parts sized to fit the window. Zooming changes what the window measures,
+      // so those parts would cancel it out. While zoomed, this gives the CSS the size the window has at 100%,
+      // as --screen-w and --screen-h. At 100% it sets nothing. Not for touch screens, where pinching just works.
+      if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        let bars = 110;   // height of the browser's own bars, measured whenever the zoom is 100%
+        const fit = () => {
+          const zoomed = outerWidth > 0 && Math.abs(outerWidth / innerWidth - 1) > 0.02;
+          if (!zoomed && outerHeight > innerHeight) bars = outerHeight - innerHeight;
+          const { style } = document.documentElement;
+          style.setProperty('--screen-w', zoomed ? `${outerWidth}px` : '');
+          style.setProperty('--screen-h', zoomed ? `${outerHeight - bars}px` : '');
+        };
+        fit();
+        addEventListener('resize', fit);
+      }
+    </script>
+    <script is:inline>
       // Before anything is drawn, so a saved dark theme never flashes white. Light is the default.
       try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
     </script>

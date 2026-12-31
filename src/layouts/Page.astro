@@ -49,7 +49,7 @@ const { title, description, lede, note, noindex, contact = true, image } = Astro
   .blog[aria-current] { text-decoration-thickness: 3px; }
 
   main { padding: var(--space-2) var(--gutter) 0; }
-  h1 { font-size: clamp(2.4rem, 7.4vw, 7rem); line-height: 1; overflow-wrap: break-word; }
+  h1 { font-size: clamp(2.4rem, min(0.074 * var(--screen-w, 100vw), 11vw), 7rem); line-height: 1; overflow-wrap: break-word; }
   main:last-child { padding-bottom: var(--space-5); }
   .title { padding-bottom: var(--space-4); }
   .title p { margin: 0.9rem 0 0; font-size: clamp(1.15rem, 1.7vw, 1.5rem); line-height: 1.4; }

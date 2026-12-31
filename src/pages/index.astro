@@ -81,7 +81,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .switch > a { padding: 0.55rem 0; }
   @media (max-width: 479px) { .switch { gap: 0.75rem; } .switch :global(.theme-switch svg) { width: 40px; } }
   @media (max-width: 359px) { .switch :global(.theme-switch svg) { display: none; } }
-  .face { grid-column: 1 / -1; --portrait-height: min(46svh, 104vw); margin-top: -0.5rem; }
+  .face { grid-column: 1 / -1; --portrait-height: min(0.46 * var(--screen-h, 100svh), 104vw); margin-top: -0.5rem; }
   .tools { grid-column: 1 / -1; min-width: 0; margin-top: var(--space-4); }
   .intro, .work { grid-column: 1 / -1; padding-inline: var(--gutter); }
   .intro { max-width: 38rem; }
@@ -117,9 +117,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .actions { justify-content: center; }
   }
 
-  /* The full stage: everything is placed around the head, in one unit that fits both the width and the height. */
+  /* The full stage: everything is placed around the head, in one unit that fits both the width and the height.
+     --screen-w and --screen-h are set in Base.astro while the browser is zoomed, so that zooming works. */
   @media (min-width: 1100px) {
-    .stage { --u: min(1vw, max(1.6svh, 10px)); position: relative; display: block; height: calc(62.5 * var(--u)); padding: 0; }
+    .stage { --u: min(1vw, 0.01 * var(--screen-w, 100vw), max(0.016 * var(--screen-h, 100svh), 10px)); position: relative; display: block; height: calc(62.5 * var(--u)); padding: 0; }
     .who, .switch, .intro, .face, .work { position: absolute; }
     .who { z-index: 1; left: 50%; top: calc(6 * var(--u)); margin-left: calc(-47 * var(--u)); padding: 0; transform: skewY(-10deg); --name-size: calc(8.6 * var(--u)); }
     .who :global(.age) { font-size: max(0.95rem, calc(1.25 * var(--u))); }
@@ -154,7 +155,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
    * the scroll, so the contact page slides over it. The head stays put among the things around it.
    * Browsers without scroll-driven animation simply scroll.
    */
-  main { position: relative; min-height: 100svh; padding-bottom: calc(var(--below, 0rem) + 8svh); overflow-y: clip; view-timeline: --home block; }
+  main { position: relative; min-height: var(--screen-h, 100svh); padding-bottom: calc(var(--below, 0rem) + 8svh); overflow-y: clip; view-timeline: --home block; }
   main::after { content: ''; position: absolute; z-index: 2; inset: auto 0 0; height: 8svh; pointer-events: none; background: linear-gradient(transparent, var(--board)); }
   .panel { background: var(--board); }
   /* The timeline goes through a variable: the build folds a plain one into the shorthand, which browsers reject. */
