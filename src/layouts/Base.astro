@@ -2,6 +2,9 @@
 import '../styles/global.css';
 import { RSS } from '../site';
 interface Props {
+  /** The browser tab, after "muiz - ". Always shown in lowercase. */
+  tab: string;
+  /** The title of shared links. */
   title: string;
   description: string;
   noindex?: boolean;
@@ -10,7 +13,7 @@ interface Props {
 }
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const {
-  title, description, noindex = false,
+  tab, title, description, noindex = false,
   image = { src: `${base}/social-preview.png`, alt: 'Muiz Ahmad, mechatronics engineering student, beside a portrait drawn with small dots' },
 } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
@@ -21,7 +24,7 @@ const url = new URL(Astro.url.pathname, Astro.site);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
+    <title>{`muiz - ${tab.toLowerCase()}`}</title>
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     {!noindex && <link rel="canonical" href={url} />}
@@ -36,8 +39,8 @@ const url = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:image:alt" content={image.alt} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="alternate" type="application/rss+xml" title="Muiz Ahmad’s blog" href={RSS} />
-    <link rel="icon" type="image/png" sizes="96x96" href={`${base}/favicon.png`} />
-    <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
+    <link rel="icon" type="image/png" sizes="96x96" href={`${base}/favicon.png?v=2`} />
+    <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png?v=2`} />
     <script is:inline>
       // Before anything is drawn, so a saved dark theme never flashes white. Light is the default.
       try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}

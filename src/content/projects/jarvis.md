@@ -1,6 +1,6 @@
 ---
-order: 5
-title: Jarvis
+order: 3
+title: JARVIS
 summary: Upcoming and unfinished
 inProgress: true
 ---

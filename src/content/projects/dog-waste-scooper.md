@@ -1,5 +1,5 @@
 ---
-order: 4
+order: 5
 title: Dog Waste Scooper
 summary: A scooper for a wheelchair user that needs no bending
 cover: ../../assets/projects/dog-waste-scooper/cover.jpg
@@ -14,7 +14,9 @@ skills:
   - Iterative design
   - Technical reports
   - Presenting
-video: Demo video to come
+video:
+  file: dog-waste-scooper.mp4
+  poster: ../../assets/projects/dog-waste-scooper/video.jpg
 ---
 
 ## The problem

@@ -13,7 +13,7 @@ const { title, summary, date, updated, draft } = post.data;
 const { Content } = await render(post);
 ---
 
-<Page title={title} lede={summary} description={summary} noindex={draft}>
+<Page contact={false} title={title} lede={summary} description={summary} noindex={draft}>
   <Fragment slot="note">
     {draft && 'Draft. '}<time datetime={isoDate(date)}>{longDate(date)}</time>{updated && <>. Updated <time datetime={isoDate(updated)}>{longDate(updated)}</time></>}
   </Fragment>

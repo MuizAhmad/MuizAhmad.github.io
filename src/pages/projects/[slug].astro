@@ -3,6 +3,7 @@ import { getCollection, render } from 'astro:content';
 import { getImage } from 'astro:assets';
 import Page from '../../layouts/Page.astro';
 import Article from '../../components/Article.astro';
+import Video from '../../components/Video.astro';
 import ReactionGame from '../../components/ReactionGame.astro';
 
 export async function getStaticPaths() {
@@ -34,7 +35,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 >
   {project.id === 'reaction-time-game' && <div class="game"><ReactionGame /></div>}
   {written ? <Article>
-    {video && <div class="video">{video}</div>}
+    {typeof video === 'string' ? <div class="placeholder">{video}</div> : video && <Video {...video} label={`Video of the ${title}`} />}
     <Content />
     {links.map(({ label, url }) => <p><a href={url} target="_blank" rel="noopener">{label}<span class="sr-only"> (opens in a new tab)</span></a></p>)}
   </Article> : <p>[TODO: write-up]</p>}
@@ -43,7 +44,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style>
   .game { margin-bottom: var(--space-4); }
-  .video { display: grid; place-items: center; min-height: 7rem; border: 1.5px dashed var(--ink-soft); color: var(--ink-soft); }
+  .placeholder { display: grid; place-items: center; min-height: 7rem; border: 1.5px dashed var(--ink-soft); color: var(--ink-soft); }
   .next { display: block; margin-top: var(--space-5); padding: 1.1rem 0; border-block: 2px solid var(--ink); font-family: var(--font-heading); font-weight: 600; font-size: clamp(1.4rem, 3.4vw, 2.25rem); line-height: 1.2; text-decoration: none; }
   .next span { display: block; font-family: var(--font-body); font-weight: 400; font-size: 1rem; }
 </style>

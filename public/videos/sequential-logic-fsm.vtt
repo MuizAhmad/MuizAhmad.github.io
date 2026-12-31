@@ -1,0 +1,82 @@
+WEBVTT
+
+00:00.000 --> 00:06.600
+My name is Muiz, and this is my circuit design for the final design project. We can start with the Multisim.
+
+00:06.700 --> 00:12.400
+So my Multisim was created using 5 flip-flops and 8 logic gates.
+
+00:12.500 --> 00:17.000
+We have 4 XOR gates and 4 AND gates,
+
+00:17.000 --> 00:21.200
+which I used primarily to minimize the amount of ICs that I would have on the breadboard.
+
+00:21.300 --> 00:30.000
+This just helps implement my Boolean logic, and it works, because if I test the circuit, it's cycling through my number as it is meant to do.
+
+00:30.100 --> 00:35.000
+So I only use 5 flip-flops because the highest digit in my number is a six.
+
+00:35.100 --> 00:40.000
+So that means I only needed 3 BCD bits, and then I needed one counter bit for the repeated 4, 0 and 3,
+
+00:40.000 --> 00:44.900
+and then I have a third repeated 0 in my number.
+
+00:45.000 --> 00:49.000
+So that meant I needed 2 counter bits, which gives me a total of 5 flip-flops.
+
+00:49.100 --> 00:54.900
+Moving on to the physical circuit. This is the physical circuit and it works, so that's really nice.
+
+00:55.000 --> 01:02.000
+It might look a bit messy, but I don't really think it is, because the only wires that really pop out are these red wires
+
+01:02.000 --> 01:10.500
+that I purposefully allowed to pop out so that I could differentiate them from VCC, because these red wires are for the reset switch mechanism.
+
+01:10.600 --> 01:17.100
+There's this big loopy wire that is connected to power right now. But if I connected it to ground, then it would reset.
+
+01:17.200 --> 01:21.200
+I also trimmed the wire a little bit, just to make it more concise.
+
+01:21.300 --> 01:26.300
+But if I connected it to ground, it would reset to the initial state of 00100,
+
+01:26.300 --> 01:31.500
+and then it would do the cycle from that initial digit.
+
+01:32.500 --> 01:40.300
+So that's nice. And then in terms of colour coding, I put a lot of effort into making sure that I colour coded every wire accordingly.
+
+01:40.400 --> 01:49.900
+So any purple that you see is going to be the clock. Any small black or red wire: black's going to be ground and red's going to be VCC.
+
+01:50.000 --> 01:58.000
+All the yellow wires you see are outputs from Q, ranging from Q1 to Q5. Q1 is the flip-flop on the top left.
+
+01:58.100 --> 02:05.300
+Q2 is going to be the flip-flop on the top right. Q3 is the bottom left. Q4 is the bottom middle, and Q5 is the bottom right.
+
+02:05.400 --> 02:10.700
+I had one flip-flop to spare. The output of a gate was either going to be white or green.
+
+02:10.800 --> 02:17.100
+I used white if the output of a gate goes to a different gate, and then I used green if it goes to a flip-flop.
+
+02:17.200 --> 02:21.800
+The blue wires are also important to mention. These are the Q NOT outputs.
+
+02:21.900 --> 02:28.800
+So there was only a couple, but they were definitely very important to implement, and I made sure to use a different colour for them.
+
+02:28.900 --> 02:37.000
+On the right would be the XOR chip, and then the one on the left of that is the AND, and the 3 ICs in the middle are the flip-flops,
+
+02:37.000 --> 02:45.600
+and then the one on the left, past the clock, is just going to be the BCD to 7-segment decoder.
+
+02:45.700 --> 02:49.600
+So yeah, that is my final design project. Thank you for watching.

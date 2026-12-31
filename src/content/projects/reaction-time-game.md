@@ -1,5 +1,5 @@
 ---
-order: 1
+order: 2
 title: Reaction Time Game
 summary: A two-player Arduino game that times responses in milliseconds
 cover: ../../assets/projects/reaction-time-game/cover.jpg
@@ -14,7 +14,10 @@ skills:
   - Resistor selection
   - Wokwi simulation
   - Breadboard prototyping
-video: Demo video to come
+video:
+  file: reaction-time-game.mp4
+  poster: ../../assets/projects/reaction-time-game/video.jpg
+  captions: reaction-time-game.vtt
 links:
   - label: Open the simulation in Wokwi
     url: https://wokwi.com/projects/484424427900768257

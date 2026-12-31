@@ -55,7 +55,6 @@ uniform float uSize;
 uniform float uCover;    // above 0: drawing the solid head, which only hides things; for the glasses, how wide each splat is
 uniform vec2 uGaze;     // yaw and pitch of the head, radians
 uniform vec3 uPointer;  // xy: the cursor in head units, z: presence 0..1
-uniform float uReach;    // size of the opening: 0.8 well inside the face, 0.35 at its border
 uniform vec4 uFace;     // bald, eyes shut, smile, glasses on
 uniform float uDark;
 uniform vec3 uInk;
@@ -66,6 +65,8 @@ varying vec4 vColor;
 const vec2 EYE1 = vec2(308.0, 576.0), EYE2 = vec2(576.0, 569.0), MOUTH = vec2(444.0, 881.0);
 const vec3 SKULL = vec3(456.0, 485.0, -262.0), RADII = vec3(280.0, 284.0, 335.0);
 const vec3 PIVOT = vec3(456.0, 580.0, -210.0);   // must match tools/build-portrait.py
+
+const float REACH = 0.5;   // size of the opening around the cursor
 
 float is(float id) { return 1.0 - step(0.5, abs(aLook.z * 255.0 - id)); }
 
@@ -174,10 +175,10 @@ void main() {
   if (uCover == 0.0) at += vec2(sin(uTime * (0.5 + aSeed) + aSeed * 40.0), cos(uTime * (0.9 - 0.5 * aSeed) + aSeed * 70.0)) * 2.0;
 
   // CURSOR. Dots part around it in one clean circle and light up along its edge.
-  // The push depends only on distance, so the opening is always exact.
+  // The push depends only on distance, so the opening is always exact, and the same size everywhere.
   vec2 away = at - uPointer.xy;
-  float near = exp(-dot(away, away) / (30000.0 * uReach * uReach)) * uPointer.z;
-  at += normalize(away + 0.0001) * near * 84.0 * uReach * (0.5 + 0.5 * uReach);
+  float near = exp(-dot(away, away) / (30000.0 * REACH * REACH)) * uPointer.z;
+  at += normalize(away + 0.0001) * near * 84.0 * REACH * (0.5 + 0.5 * REACH);
 
   vec2 css = uOrigin + at * uScale;
   gl_Position = vec4(css / uCanvas * vec2(2.0, -2.0) + vec2(-1.0, 1.0), -q.z / 1000.0, 1.0);
@@ -430,7 +431,7 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   const u = (name: string) => gl.getUniformLocation(program, name);
   const at = {
     canvas: u('uCanvas'), origin: u('uOrigin'), scale: u('uScale'), dpr: u('uDpr'), time: u('uTime'), size: u('uSize'),
-    gaze: u('uGaze'), pointer: u('uPointer'), reach: u('uReach'), cover: u('uCover'), solid: u('uSolid'), face: u('uFace'),
+    gaze: u('uGaze'), pointer: u('uPointer'), cover: u('uCover'), solid: u('uSolid'), face: u('uFace'),
     dark: u('uDark'), ink: u('uInk'), accent: u('uAccent'), eyes: u('uEyes'),
   };
   gl.enable(gl.BLEND);
@@ -454,7 +455,6 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
   let time = 0, blinkAt = 3, gazeX = 0, gazeY = 0;
   let px = 0, py = 0, touching = false;       // the cursor
   let mouseX = 0, mouseY = 0, presence = 0;   // the same in window pixels, and how strongly it acts
-  let reach = 0.35;                           // how wide the cursor opens the dots
   let state: State = 'idle';
   let eyesX = 0, eyesY = 0;                   // reading: where the eyes are
   let word = 0, line = 0, jumpAt = 0;         // and where on the page they are looking
@@ -499,7 +499,6 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     gl.uniform1f(at.size, spacing * 1.1);
     gl.uniform2f(at.gaze, gazeX, gazeY);
     gl.uniform3f(at.pointer, px, py, presence);
-    gl.uniform1f(at.reach, reach);
     gl.uniform2f(at.eyes, eyesX, eyesY);
     gl.uniform4f(at.face, now.bald, Math.max(now.shut, motion.matches ? 0 : blink), now.smile, now.glasses);
     gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
@@ -520,27 +519,6 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     gl.uniform1f(at.cover, 0);
     gl.uniform1f(at.solid, 0);
     gl.drawArrays(gl.POINTS, 0, shown);
-  };
-
-  // A coarse map of where the head is, to tell how much of it is under the cursor.
-  const CELL = 24, COLS = 64, ROWS = 64, EDGE = 10;     // EDGE: empty cells left of and above zero
-  const filled = new Uint8Array(COLS * ROWS);
-  const cell = (x: number, y: number) => {
-    const cx = Math.floor(x / CELL) + EDGE, cy = Math.floor(y / CELL) + EDGE;
-    return cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS ? -1 : cy * COLS + cx;
-  };
-  for (let i = extra; i < count; i++) if (look[i * 4 + 3]) filled[cell(home[i * 3], home[i * 3 + 1])] = 1;
-  /** 0 off the head, about 0.5 on its border, 1 well inside. */
-  const cover = (x: number, y: number) => {
-    let hit = 0, all = 0;
-    for (let dy = -192; dy <= 192; dy += CELL) {
-      for (let dx = -192; dx <= 192; dx += CELL) {
-        if (dx * dx + dy * dy > 36864) continue;
-        all++;
-        hit += filled[cell(x + dx, y + dy)] || 0;
-      }
-    }
-    return hit / all;
   };
 
   const locate = () => {
@@ -568,13 +546,10 @@ export async function createPortrait(canvas: HTMLCanvasElement, initial: Face): 
     const goal = targets();
     for (const key of Object.keys(now) as (keyof typeof now)[]) now[key] += (goal[key] - now[key]) * Math.min(1, dt * 7);
 
-    // The opening sits exactly on the cursor, with no easing. Only its strength and size are eased.
+    // The opening sits exactly on the cursor, with no easing. Only its strength is eased.
     // Measured every frame, so it also stays put under the cursor while the page scrolls.
     if (touching) locate();
     presence += (+touching - presence) * Math.min(1, dt * 12);
-    // Smaller and gentler toward the border. The outline sits behind the turning point, so it moves against the turn.
-    const c = Math.max(0, Math.min(1, (cover(px + 120 * Math.sin(gazeX), py + 120 * Math.sin(gazeY)) - 0.5) / 0.5));
-    reach += (0.35 + 0.45 * c * c - reach) * Math.min(1, dt * 10);
     // The head follows more slowly, and faces forward again once the cursor has left.
     const lazy = Math.min(1, dt * 3.5);
     const dx = px - 456, dy = py - 590, far = Math.hypot(dx, dy) + 1;

@@ -5,7 +5,7 @@ import { BLOG, RSS } from '../../site';
 const posts = await getPosts();
 ---
 
-<Page title="Blog" description="Blog posts by Muiz Ahmad, a mechatronics engineering student at McMaster University.">
+<Page contact={false} title="Blog" description="Blog posts by Muiz Ahmad, a mechatronics engineering student at McMaster University.">
   {posts.length ? (
     <ol>
       {posts.map(({ id, data }) => (

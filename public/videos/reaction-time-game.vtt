@@ -1,0 +1,43 @@
+WEBVTT
+
+00:00.000 --> 00:05.000
+With any circuit I want to build, I first start by simulating it on my computer.
+
+00:05.000 --> 00:09.500
+So for the simulation, I used Wokwi, because it has Arduino and ESP32 built in,
+
+00:09.500 --> 00:13.500
+and it's pretty good at simulating.
+
+00:13.600 --> 00:19.500
+So I first wrote all the function logic, and then if you run the simulation, the circuit works as intended.
+
+00:19.600 --> 00:25.500
+So it works by first doing a countdown using the red LED, the yellow LED and the green LED.
+
+00:25.600 --> 00:31.300
+And then there's the waiting period, where you wait for the white light to turn on.
+
+00:31.400 --> 00:36.100
+And once it turns on, you click the button as quickly as you can, and then that gives you your reaction time.
+
+00:36.200 --> 00:40.800
+So it's a pretty neat game, and it was quite fun to play with my siblings.
+
+00:40.900 --> 00:45.200
+Man, my sister got a score of 159 milliseconds, which is absolutely insane.
+
+00:45.300 --> 00:49.700
+I tried this game like 40 times and I couldn't get anything close.
+
+00:49.800 --> 00:55.000
+But I like this a lot because it shows your reaction time to a high degree of accuracy,
+
+00:55.000 --> 01:00.000
+approximately like 99%, because the only inaccuracy is using the millis function.
+
+01:00.000 --> 01:05.000
+And so compared to online reaction times and other games that you might play,
+
+01:05.000 --> 01:10.000
+this is far, far more accurate and a much more fun experience.

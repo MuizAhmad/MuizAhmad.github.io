@@ -8,19 +8,19 @@ import { BLOG } from '../site';
 
 interface Props {
   title: string;
-  /** Browser tab title, when it should say more than the page title. */
-  tab?: string;
   description: string;
   lede?: string;
   /** Small line under the title, such as a date. */
   note?: string;
   noindex?: boolean;
+  /** Contact links at the bottom. The blog leaves them out. */
+  contact?: boolean;
   image?: { src: string; alt: string };
 }
-const { title, tab = `${title}, Muiz Ahmad`, description, lede, note, noindex, image } = Astro.props;
+const { title, description, lede, note, noindex, contact = true, image } = Astro.props;
 ---
 
-<Base title={tab} description={description} noindex={noindex} image={image}>
+<Base tab={title} title={`${title}, Muiz Ahmad`} description={description} noindex={noindex} image={image}>
   <Spotlight />
   <header class="bar">
     <a class="home" href={import.meta.env.BASE_URL}>muiz<span class="sr-only">, home page</span></a>
@@ -38,7 +38,7 @@ const { title, tab = `${title}, Muiz Ahmad`, description, lede, note, noindex, i
     </div>
     <slot />
   </main>
-  <ContactLinks />
+  {contact && <ContactLinks />}
 </Base>
 
 <style>
@@ -50,6 +50,7 @@ const { title, tab = `${title}, Muiz Ahmad`, description, lede, note, noindex, i
 
   main { padding: var(--space-2) var(--gutter) 0; }
   h1 { font-size: clamp(2.4rem, 7.4vw, 7rem); line-height: 1; overflow-wrap: break-word; }
+  main:last-child { padding-bottom: var(--space-5); }
   .title { padding-bottom: var(--space-4); }
   .title p { margin: 0.9rem 0 0; font-size: clamp(1.15rem, 1.7vw, 1.5rem); line-height: 1.4; }
   .title .note { margin-top: 0.35rem; font-size: 1.0625rem; color: var(--ink-soft); }

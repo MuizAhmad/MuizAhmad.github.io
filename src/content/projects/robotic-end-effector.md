@@ -1,5 +1,5 @@
 ---
-order: 3
+order: 4
 title: Robotic End Effector
 summary: A 3D-printed gripper and a Python ordering app
 cover: ../../assets/projects/robotic-end-effector/cover.jpg
@@ -15,7 +15,9 @@ skills:
   - Gear design
   - 3D printing
   - Prototyping
-video: App demo video to come
+video:
+  file: robotic-end-effector.mp4
+  poster: ../../assets/projects/robotic-end-effector/video.jpg
 ---
 
 ## The problem

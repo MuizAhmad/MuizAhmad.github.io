@@ -1,5 +1,5 @@
 ---
-order: 2
+order: 1
 title: Sequential Logic FSM
 summary: A nine-state machine built from flip-flops and logic gates
 cover: ../../assets/projects/sequential-logic-fsm/cover.jpg
@@ -14,7 +14,10 @@ skills:
   - NI Multisim
   - Timing analysis
   - Breadboard debugging
-video: Demo video to come
+video:
+  file: sequential-logic-fsm.mp4
+  poster: ../../assets/projects/sequential-logic-fsm/video.jpg
+  captions: sequential-logic-fsm.vtt
 ---
 
 ![The finished breadboard, with a seven-segment display showing the digit 4](../../assets/projects/sequential-logic-fsm/cover.jpg)
