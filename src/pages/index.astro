@@ -161,8 +161,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
       .stage { animation: sink linear both; --timeline: --home; animation-timeline: var(--timeline); animation-range: exit 0% exit 100%; }
+      /* The head fades as it leaves the top of the screen. It does not move by itself. */
+      .face { animation: fade linear both; --timeline: view(); animation-timeline: var(--timeline); animation-range: exit 10% exit 85%; }
     }
   }
+  @keyframes fade { to { opacity: 0.1; } }
   @keyframes sink { to { translate: 0 10svh; } }
 
   @media (prefers-reduced-motion: reduce) {
