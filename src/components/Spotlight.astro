@@ -1,5 +1,5 @@
 ---
-// A very faint glow that follows the cursor.
+// A very faint glow that follows the cursor. It lies over the page, so nothing cuts it off.
 ---
 
 <div class="spotlight" aria-hidden="true"></div>
@@ -15,5 +15,5 @@
 </script>
 
 <style>
-  .spotlight { position: fixed; z-index: -1; left: -320px; top: -320px; width: 640px; height: 640px; pointer-events: none; opacity: 0; transition: opacity 300ms; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 4%, transparent), transparent); }
+  .spotlight { position: fixed; z-index: 5; left: -320px; top: -320px; width: 640px; height: 640px; pointer-events: none; opacity: 0; transition: opacity 300ms; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 4%, transparent), transparent); }
 </style>

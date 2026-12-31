@@ -1,0 +1,71 @@
+---
+// A slim, endless strip of the tools Muiz uses. It pauses under the cursor and shows the name above the icon.
+// To add a tool: put a one-colour SVG in src/assets/tools/ and add a line here, [file name, name to show].
+const TOOLS = [
+  ['python', 'Python'],
+  ['cplusplus', 'C++'],
+  ['c', 'C'],
+  ['swift', 'Swift'],
+  ['arduino', 'Arduino'],
+  ['esp32', 'ESP32'],
+  ['raspberry-pi', 'Raspberry Pi'],
+  ['matlab', 'MATLAB and Simulink'],
+  ['onshape', 'Onshape'],
+  ['fusion-360', 'Fusion 360'],
+  ['autodesk-inventor', 'Autodesk Inventor'],
+  ['multisim', 'NI Multisim'],
+  ['linux', 'Linux'],
+  ['zsh', 'Zsh'],
+  ['git', 'Git'],
+  ['github', 'GitHub'],
+];
+const files = import.meta.glob<string>('../assets/tools/*.svg', { query: '?raw', import: 'default', eager: true });
+const icons = TOOLS.map(([file, name]) => {
+  const svg = files[`../assets/tools/${file}.svg`];
+  if (!svg) throw new Error(`Missing icon: src/assets/tools/${file}.svg`);
+  return { file, name, box: svg.match(/viewBox="([^"]+)"/)![1], shape: svg.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '') };
+});
+---
+
+<section aria-labelledby="tools" tabindex="0">
+  <h2 id="tools" class="sr-only">Tools I use</h2>
+  {/* Each shape is stored once and used in both copies of the list. The second copy makes the loop seamless. */}
+  <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+    {icons.map(({ file, box, shape }) => <symbol id={`tool-${file}`} viewBox={box} set:html={shape} />)}
+  </svg>
+  <div class="track">
+    {[false, true].map((copy) => (
+      <ul aria-hidden={copy ? 'true' : undefined} class:list={{ copy }}>
+        {icons.map(({ file, name }) => (
+          <li><span>{name}</span><svg aria-hidden="true"><use href={`#tool-${file}`} /></svg></li>
+        ))}
+      </ul>
+    ))}
+  </div>
+</section>
+
+<style>
+  section { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  section:focus-visible { outline-offset: -3px; mask-image: none; }
+  .track { display: flex; width: max-content; animation: slide 60s linear infinite; }
+  section:is(:hover, :focus-visible) .track { animation-play-state: paused; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+
+  ul { display: flex; justify-content: space-around; min-width: 100vw; margin: 0; padding: 0; list-style: none; }
+  li { flex: none; display: grid; grid-template-rows: 2.5rem auto; justify-items: center; width: 6rem; padding-bottom: 0.5rem; }
+  span { align-self: end; padding-bottom: 0.4rem; font-size: 0.9rem; font-weight: 700; line-height: 1.1; text-align: center; text-wrap: balance; opacity: 0; transition: opacity 120ms; }
+  li svg { display: block; width: 2.1rem; height: 2.1rem; fill: currentColor; }
+  li:hover span, section:focus-visible span { opacity: 1; }
+  li:hover svg { color: var(--accent); }
+  /* Fingers cannot hover, so the names are always there. */
+  @media (hover: none) { span { opacity: 1; font-weight: 400; color: var(--ink-soft); } }
+
+  /* Without motion: everything at once, with its name. */
+  @media (prefers-reduced-motion: reduce) {
+    section { mask-image: none; }
+    .track { animation: none; width: auto; }
+    .copy { display: none; }
+    ul { flex-wrap: wrap; justify-content: center; min-width: 0; width: 100%; }
+    span { opacity: 1; transition: none; }
+  }
+</style>

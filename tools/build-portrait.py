@@ -11,12 +11,11 @@ Where things come from
                  photo's own camera. Curls scan badly, so the hair is a smoothed volume with the photo's curls in relief.
   the sides      extra dots from the scan (ears, sideburns, stubble, jaw), in the scan's own shades matched to the photo.
                  They fill the surface only where the photo's dots leave room, so both together are evenly spaced.
-                 Some are only for the bald head, and the page hides them otherwise.
   the solid      solid.bin: a coarse mesh of the head, slightly shrunk. Never seen; it hides the dots on the far side.
 
 Each dot is 8 bytes, two little-endian 32-bit words, lowest bits first:
   x 12, y 12, tone 8  |  z 10, normal 6 + 6 (octahedral), plain tone 4, rim 4, feature 2
-"Plain" is the skin underneath, shown when the hair is off or the eyes are shut.
+"Plain" is the skin underneath, shown near the outline of the face and when the eyes blink.
 "Rim" is how close a photo dot is to the outline of the head, 1 to 15. Zero marks an extra dot for the sides.
 Units are the enlarged photo pixels below: x right, y down, z toward the viewer.
 """
@@ -94,8 +93,8 @@ eye_r = np.minimum(blob(379, 425, 52, 23), blob(535, 421, 53, 23))
 eyes = eye_r < 1
 brows = poly((318, 392), (330, 376), (360, 366), (395, 370), (426, 384), (424, 404), (380, 402), (318, 408)) \
       | poly((470, 372), (500, 360), (545, 360), (590, 374), (604, 398), (545, 402), (480, 398))
-# Skin shaded by the curls belongs to the hair, or a bald head keeps the outline of a hairline.
-beside_ear = hair & (px > 606) & (px < 646) & (py > 430 + 0.8 * np.maximum(px - 622, 0))   # stays as skin when bald, so the ear is still attached
+# Skin shaded by the curls.
+beside_ear = hair & (px > 606) & (px < 646) & (py > 430 + 0.8 * np.maximum(px - 622, 0))   # skin, where the ear is attached
 hairline = beside_ear | face & ~hair & (distance(hair) < 55) & ~brows & ~eyes & (py < 480)
 
 feature = np.full((H, W), BASE, np.uint8)
@@ -126,10 +125,10 @@ sheet = np.where(fixed, around, around[fixed].mean()).astype(np.float32)
 for _ in range(6000):
     sheet = np.where(fixed, around, cv2.blur(sheet, (3, 3)))
 sheet = cv2.resize(sheet, (W, H), interpolation=cv2.INTER_CUBIC)
-bald = 0.84 - 0.42 * np.hypot((px - 470) / 205, (py - 350) / 195) ** 2
+scalp_tone = 0.84 - 0.42 * np.hypot((px - 470) / 205, (py - 350) / 195) ** 2
 far = np.clip(distance(face & ~hairline & ~hair) / 170, 0, 1)
 far = far * far * (3 - 2 * far)
-plain = np.where(hair | hairline, sheet * (1 - far) + bald * far, sheet).clip(0.05, 1).astype(np.float32)
+plain = np.where(hair | hairline, sheet * (1 - far) + scalp_tone * far, sheet).clip(0.05, 1).astype(np.float32)
 
 # The jaw ends in a few loose dots instead of a hard cut.
 fade = np.where(face & (py > 600), np.clip(edge / 14, 0.12, 1), 1)
@@ -256,7 +255,7 @@ def texel(uv):
     h, w = texture_grey.shape
     return read(texture_grey, uv[:, 0] * w - .5, uv[:, 1] * h - .5)
 
-# The skull: an ellipsoid through the forehead. It carries the forehead up under the curls, and is the bald head.
+# The skull: an ellipsoid through the forehead. It carries the forehead up under the curls.
 SKULL, RADII = np.array([452., 462, -262]), np.array([300., 292, 350])
 def on_skull(p):
     d = (p - SKULL) / RADII
@@ -413,7 +412,7 @@ def candidates(n):
     kind = np.full(len(p), BASE)
     kind[(look(eyes, s2) > 0.5) & (seen > 0.5)] = EYES
     kind[((look(hairline, s2) > 0.5) | (covered > 0.2)) & (seen > 0.5)] = HAIRLINE
-    # The sideburns stay on the scan's own surface, and turn to skin on a bald head.
+    # The sideburns stay on the scan's own surface.
     burn = (shade >= 0) & (shade < 60) & (p[:, 1] < 660) & (p[:, 2] < -40) & (p[:, 2] > -270) & (kind != EYES)
     tucked = (p[:, 2] < -60) & (p[:, 1] < np.interp(p[:, 2], side_z, side_y) + 25) & (kind != EYES) & ((p[:, 2] > -285) | (p[:, 1] < 590))
     off_skull = np.linalg.norm((p - SKULL) / RADII, axis=1)
@@ -422,7 +421,7 @@ def candidates(n):
     skin_tone[tucked] = strands(hair_photo(p[tucked])[1])
     burn |= tucked
     kind[burn], plain_tone[burn] = HAIRLINE, 0.5
-    kind[burn & (off_skull > 1.03) & (p[:, 1] < 600)] = HAIR     # scanned hair draws in when bald
+    kind[burn & (off_skull > 1.03) & (p[:, 1] < 600)] = HAIR
     r2 = np.minimum(np.hypot((s2[:, 0] - 379) / 52, (s2[:, 1] - 425) / 23), np.hypot((s2[:, 0] - 535) / 53, (s2[:, 1] - 421) / 23))
     pack = 1 + 0.6 * look(np.clip(detail / 0.15, 0, 1), s2) * seen * (1 - covered) + 1.4 * np.exp(-(r2 / 1.1) ** 4) * seen
     # Hair.
@@ -658,23 +657,11 @@ def scatter(name, photo_target):
     spare = S_curl & hidden & (rng.random(len(P)) < 0.02)
     # From the front, the photo decides where the head ends. Only the ears may stand out past it.
     astray = np.where(S_curl, ~(within & grow(mask, 3)[sy, sx]), ~(within & grow(mask, 7)[sy, sx])) & ~S_ear
-    # What only a bald head shows: the skin under the hair, and some of the hair to become its scalp around the sides.
-    under_all = under_hair & (P[:, 1] < 640)
-    scalp = S_curl & (np.abs(P[:, 0] - 452) > 150) & (P[:, 2] < 0) & (M[:, 2] > -0.6)
     ok = ~astray & ~under_hair & (~hidden | spare) & (M[:, 2] > -0.75) & ~(same & (M[:, 2] > 0.75))
     use = np.nonzero(ok)[0]
     use = use[comes_into_view(place(P[use]), M[use], np.vstack([place(picture[0]), place(P[use][M[use, 2] > 0.1])]))]
     use = rng.permutation(use)
     use = use[fill(picture[0], P[use], gap * np.where(S_ear[use], 0.85, np.where(S_curl[use], 1.3, 1.0)))]
-    count = len(use)
-    extra = np.nonzero(under_all | scalp)[0]
-    skins = np.vstack([place(picture[0][~is_curl]), place(P[under_all])])
-    extra = np.r_[extra[under_all[extra]][comes_into_view(place(P[under_all]), M[under_all], skins)], np.nonzero(scalp)[0]]
-    extra = rng.permutation(extra)
-    known_skin = np.vstack([picture[0][~is_curl], P[use][~S_curl[use]]])
-    extra = extra[fill(known_skin, P[extra], gap * np.where(S_curl[extra], 2.8, 1.4))]
-    use = np.r_[use, extra]
-    only_bald = np.arange(len(use)) >= count
     q, c_use = P[use], S_curl[use]
     shade_ = side_shade(q[:, 0], q[:, 1], np.where(S_shade[use] < 0, 120, S_shade[use]))
     qx, qy = sx[use], sy[use]
@@ -687,9 +674,8 @@ def scatter(name, photo_target):
         shade_[one] = 0.44 + 1.25 * (folds - np.median(folds)) + 0.22 * (lit[one] - np.median(lit[one]))
     shade_ = shade_.clip(0.04, 0.86)
     side_tone = np.where(c_use, 0.03 + 0.28 * np.clip(S_tone[use] - 0.3, 0, 1), shade_)
-    # Marked for the page: scan dots of the hairline kind, and hair with no plain shade, show only on a bald head.
-    kind = np.where(c_use, HAIR, np.where(only_bald, HAIRLINE, BASE))
-    sides = (q, M[use], side_tone, np.where(c_use, np.where(only_bald, 0, 0.62), np.maximum(shade_, np.where(only_bald, 0.5, 0.3))), kind, np.zeros(len(use)))
+    kind = np.where(c_use, HAIR, BASE)
+    sides = (q, M[use], side_tone, np.where(c_use, 0.62, np.maximum(shade_, 0.3)), kind, np.zeros(len(use)))
     # Along the hairline the depth jumps from one dot to the next. A wall of dots joins the two, so no gap opens as the head turns.
     high, low = cv2.dilate(FRONT, np.ones((3, 3))), cv2.erode(FRONT, np.ones((3, 3)))
     wall = (cv2.erode(drawn.astype(np.uint8), np.ones((5, 5))) > 0) & (step < 1.5) & (high - low > 6)
@@ -705,11 +691,11 @@ def scatter(name, photo_target):
     joins = (np.stack([wx + rng.random(len(wx)) * 2 - 0.5, wy + rng.random(len(wy)) * 2 - 0.5, height], 1), wn,
              np.where(skin_near, np.minimum(edge_shade, tone)[wy, wx], 0.05 + 0.3 * rng.random(len(wx)) ** 2), np.where(skin_near, edge_shade[wy, wx], 0.62), np.where(skin_near, BASE, HAIR), np.zeros(len(wx)))
     P, M, shade, under_, kind, edge_ = (np.concatenate(p) for p in zip(picture, sides, joins))
-    mixed = rng.permutation(len(P))                  # the page draws only the first dots on slow devices, so the order must be random
+    mixed = rng.permutation(len(P))                  # the page draws only the first dots when it is small, so the order must be random
     P, M, shade, under_, kind, edge_ = (a[mixed] for a in (place(P), M, shade, under_, kind, edge_))
     words = pack_words(P, M, shade, under_, kind, edge_)
     words.tofile(f'src/assets/portrait/{name}.bin')
-    print(name, len(x), 'photo dots +', count, 'side dots +', len(use) - count, 'for the bald head +', len(wx), 'at the hairline,', words.nbytes // 1024, 'KB; box', P.min(0).round(), P.max(0).round())
+    print(name, len(x), 'photo dots +', len(use), 'side dots +', len(wx), 'at the hairline,', words.nbytes // 1024, 'KB; box', P.min(0).round(), P.max(0).round())
 
 # ---------------------------------------------------------------- the solid head
 

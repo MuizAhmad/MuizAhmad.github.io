@@ -6,6 +6,7 @@ import ParticlePortrait from '../components/ParticlePortrait.astro';
 import ParticleName from '../components/ParticleName.astro';
 import Age from '../components/Age.astro';
 import ThemeSwitch from '../components/ThemeSwitch.astro';
+import Tools from '../components/Tools.astro';
 import Spotlight from '../components/Spotlight.astro';
 import ContactLinks from '../components/ContactLinks.astro';
 import { BLOG, EMAIL, RESUME } from '../site';
@@ -63,6 +64,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           })}
         </ol>
       </section>
+
+      <div class="tools"><Tools /></div>
     </div>
   </main>
   <ContactLinks fullPage />
@@ -79,6 +82,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   @media (max-width: 479px) { .switch { gap: 0.75rem; } .switch :global(.theme-switch svg) { width: 40px; } }
   @media (max-width: 359px) { .switch :global(.theme-switch svg) { display: none; } }
   .face { grid-column: 1 / -1; --portrait-height: min(46svh, 104vw); margin-top: -0.5rem; }
+  .tools { grid-column: 1 / -1; min-width: 0; margin-top: var(--space-4); }
   .intro, .work { grid-column: 1 / -1; padding-inline: var(--gutter); }
   .intro { max-width: 38rem; }
   .intro p { margin: 0; text-wrap: pretty; }
@@ -139,6 +143,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     h3 { font-size: calc(1.4 * var(--u)); }
     .text strong, .summary { font-size: max(0.875rem, calc(1.02 * var(--u))); }
     .summary { margin-top: 0; }
+    .tools { position: absolute; z-index: 1; inset: 100% 0 auto; margin: 0; }
+    main { --below: 6rem; }
+    /* Without motion the tools stand still, in two rows. */
+    @media (prefers-reduced-motion: reduce) { main { --below: 11rem; } }
   }
 
   /*
@@ -146,21 +154,21 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
    * the face sinks behind the projects, and the contact page slides over both.
    * Browsers without scroll-driven animation simply scroll.
    */
-  main { position: relative; min-height: 100svh; padding-bottom: 14svh; overflow-y: clip; view-timeline: --home block; }
-  main::after { content: ''; position: absolute; z-index: 2; inset: auto 0 0; height: 14svh; pointer-events: none; background: linear-gradient(transparent, var(--board)); }
+  main { position: relative; min-height: 100svh; padding-bottom: calc(var(--below, 0rem) + 8svh); overflow-y: clip; view-timeline: --home block; }
+  main::after { content: ''; position: absolute; z-index: 2; inset: auto 0 0; height: 8svh; pointer-events: none; background: linear-gradient(transparent, var(--board)); }
   .panel { background: var(--board); }
   /* The timeline goes through a variable: the build folds a plain one into the shorthand, which browsers reject. */
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
-      .stage { --depth: 40; }
-      .stage, .face, .who, .intro, .switch, .work { animation: sink linear both; --timeline: --home; animation-timeline: var(--timeline); animation-range: exit 0% exit 100%; }
+      .stage { --depth: 10; }
+      .stage, .face, .who, .intro, .switch, .work, .tools { animation: sink linear both; --timeline: --home; animation-timeline: var(--timeline); animation-range: exit 0% exit 100%; }
       /* On small screens only the projects are in view by then, so everything moves as one. */
-      @media (max-width: 1099px) { .face, .who, .intro, .switch, .work { animation: none; } }
+      @media (max-width: 1099px) { .face, .who, .intro, .switch, .work, .tools { animation: none; } }
       @media (min-width: 1100px) {
         .stage { animation: none; }
         .face { --depth: 70; animation-name: sink, dissolve; }
         .who, .intro, .switch { --depth: 35; }
-        .work { --depth: 10; }
+        .work, .tools { --depth: 10; }
       }
     }
   }
