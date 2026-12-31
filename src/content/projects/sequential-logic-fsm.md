@@ -5,7 +5,7 @@ summary: A nine-state machine built from flip-flops and logic gates
 cover: ../../assets/projects/sequential-logic-fsm/cover.jpg
 coverAlt: Breadboard full of colour-coded wires, with a seven-segment display showing the digit 4
 date: November to December 2026
-kind: Second-year design project, solo
+kind: ENGPHYS 2E04 design project, solo
 skills:
   - Finite-state machine design
   - JK flip-flops
