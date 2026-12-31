@@ -19,6 +19,53 @@ const TOOLS = [
   ['zsh', 'Zsh'],
   ['git', 'Git'],
   ['github', 'GitHub'],
+
+  // Not shown yet. The icons are ready: remove the // in front of a line to add it to the strip.
+  // Languages:
+  // ['java', 'Java'],
+  // ['javascript', 'JavaScript'],
+  // ['typescript', 'TypeScript'],
+  // ['go', 'Go'],
+  // ['rust', 'Rust'],
+  // Web:
+  // ['html5', 'HTML'],
+  // ['css', 'CSS'],
+  // ['react', 'React'],
+  // ['next-js', 'Next.js'],
+  // ['node-js', 'Node.js'],
+  // ['express', 'Express'],
+  // ['graphql', 'GraphQL'],
+  // ['tailwind-css', 'Tailwind CSS'],
+  // Databases:
+  // ['postgresql', 'PostgreSQL'],
+  // ['mysql', 'MySQL'],
+  // ['sqlite', 'SQLite'],
+  // ['mongodb', 'MongoDB'],
+  // ['redis', 'Redis'],
+  // ['prisma', 'Prisma'],
+  // Cloud and deployment:
+  // ['docker', 'Docker'],
+  // ['kubernetes', 'Kubernetes'],
+  // ['aws', 'AWS'],
+  // ['google-cloud', 'Google Cloud'],
+  // ['azure', 'Azure'],
+  // ['vercel', 'Vercel'],
+  // ['github-actions', 'GitHub Actions'],
+  // Data and AI:
+  // ['numpy', 'NumPy'],
+  // ['pandas', 'pandas'],
+  // ['pytorch', 'PyTorch'],
+  // ['tensorflow', 'TensorFlow'],
+  // ['scikit-learn', 'scikit-learn'],
+  // ['hugging-face', 'Hugging Face'],
+  // ['opencv', 'OpenCV'],
+  // ['jupyter', 'Jupyter'],
+  // Robotics and electronics:
+  // ['ros', 'ROS2'],
+  // ['stm32', 'STM32'],
+  // ['kicad', 'KiCad'],
+  // ['altium-designer', 'Altium Designer'],
+  // ['labview', 'LabVIEW'],
 ];
 const files = import.meta.glob<string>('../assets/tools/*.svg', { query: '?raw', import: 'default', eager: true });
 const icons = TOOLS.map(([file, name]) => {
