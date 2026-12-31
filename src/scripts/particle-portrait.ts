@@ -156,7 +156,8 @@ void main() {
 
   // Shade is carried by how solid each fine grain is, not by its size.
   // On dark, grains are light on a black solid; on light, they are its shadow.
-  float ink = mix(1.15 * pow(1.0 - tone, 1.6), 0.03 + 1.2 * pow(tone, 1.75), uDark);
+  // For the light page, the first number sets how black the darks are, and the second how clean the skin is.
+  float ink = mix(1.8 * pow(1.0 - tone, 2.1), 0.03 + 1.2 * pow(tone, 1.75), uDark);
   // The outline is darker on a light page and brighter on a dark one. Not so the nose, which would glow
   // along its steep sides and look round. On dark it is shaded the way it is on light: a bright ridge,
   // sides that fall into shade, and a thin dark crease where it meets the cheek.
