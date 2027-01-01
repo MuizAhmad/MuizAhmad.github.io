@@ -41,6 +41,7 @@ uniform vec2 uGaze;     // yaw and pitch of the head, radians
 uniform vec3 uPointer;  // xy: the cursor in head units, z: presence 0..1
 uniform float uBlink;   // 1: eyes shut
 uniform float uDark;
+uniform float uShine;   // 1: drawing the light on the hair, over its black base
 uniform vec3 uInk;
 uniform vec3 uAccent;
 varying vec4 vColor;
@@ -54,6 +55,15 @@ const float REACH = 0.5;   // size of the opening around the cursor
 const float NOSE_SHADE = 0.4;    // how dark its sides are, 0 to 1
 const float NOSE_CREASE = 0.7;    // how dark the thin line beside it is, 0 to 1
 const float NOSE_RIDGE = 0.15;    // how much brighter the ridge is
+// Light mode only, the eyes. They get a wider range of shades than the skin, so the whites shine as they do on dark.
+const float EYE_WHITE = 0.5;      // tones from here up are left as clean page. Lower makes the whites larger
+const float EYE_DARK = 1.15;      // how black the lashes and irises are
+const float EYE_GRAIN = 0.8;      // size of the dots in the brighter parts there. Smaller is sharper
+// Light mode only, the hair. It is drawn twice: first as a black base, then again as fine light on top, the way
+// dark mode draws it. So the curls have black to shine against, and no page shows through.
+const float HAIR_FILL = 1.7;      // size of the dots in the base. Smaller lets white specks in
+const float HAIR_SHINE = 1.25;    // how bright the light on the curls is
+const float HAIR_WISP = 0.55;     // how small the base dots get at the outline. Smaller is looser
 
 float is(float id) { return 1.0 - step(0.5, abs(aLook.z * 255.0 - id)); }
 
@@ -130,7 +140,10 @@ void main() {
 
   // Dots facing away are behind the head. 
   float alpha = smoothstep(-0.02, 0.14, facing);
-  if (alpha < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  // The black base of the hair goes by the round shape under the curls, so it has no holes as the head turns.
+  float base = hair * (1.0 - uDark);
+  alpha = mix(alpha, smoothstep(-0.45, -0.3, open1), base);
+  if (alpha < 0.02 || uShine > hair) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 
   // SOLID. The head is first drawn as a closed, unseen shape a little smaller than the real one.
   // Whatever lies behind it stays hidden, so the far side never shows between the dots.
@@ -140,7 +153,8 @@ void main() {
     return;
   }
   // Curls stand proud of the shape under them. Dots in flight after a scatter are in front of everything.
-  gl_Position.z -= 0.01 * hair + smoothstep(8.0, 60.0, length(aPos));
+  // The base of the hair also reaches a little through the solid at its outline, which would leave a gap there.
+  gl_Position.z -= 0.01 * hair + 0.07 * base * smoothstep(0.5, 0.2, open1) + smoothstep(8.0, 60.0, length(aPos));
 
   // LIGHT. The photo's own light, exactly, from the front. As the head turns, each spot
   // gains or loses what a lamp above left would, and the outline moves to the new edge.
@@ -158,6 +172,15 @@ void main() {
   // On dark, grains are light on a black solid; on light, they are its shadow.
   // For the light page, the first number sets how black the darks are, and the second how clean the skin is.
   float ink = mix(1.8 * pow(1.0 - tone, 2.1), 0.03 + 1.2 * pow(tone, 1.75), uDark);
+  // Around the eyes on a light page, fading out into the skin.
+  vec2 w1 = (aHome.xy - EYE1 - vec2(0.0, 2.0)) / vec2(92.0, 42.0), w2 = (aHome.xy - EYE2 - vec2(0.0, 2.0)) / vec2(92.0, 42.0);
+  float gleam = max(smoothstep(1.25, 0.75, length(w1)), smoothstep(1.25, 0.75, length(w2))) * (1.0 - hair) * onFace * (1.0 - uDark);
+  // Only the opening itself turns clean white. The lids keep some shade, so they do not compete with it.
+  float opening = max(smoothstep(1.3, 0.8, length(w1 * vec2(1.35, 2.1))), smoothstep(1.3, 0.8, length(w2 * vec2(1.35, 2.1))));
+  ink = mix(ink, EYE_DARK * (1.0 - smoothstep(0.08, mix(0.78, EYE_WHITE, opening * (1.0 - uBlink)), tone)), gleam);
+  float clear = smoothstep(0.35, 0.05, near);   // the hair keeps its plain dots around the cursor, so the ring stays light
+  float locks = base * clear;
+  ink = mix(ink, 1.4, locks);
   // The outline is darker on a light page and brighter on a dark one. Not so the nose, which would glow
   // along its steep sides and look round. On dark it is shaded the way it is on light: a bright ridge,
   // sides that fall into shade, and a thin dark crease where it meets the cheek.
@@ -173,9 +196,11 @@ void main() {
   ink *= 1.0 + uDark * nose * (NOSE_RIDGE * exp(-ridge * ridge) - NOSE_SHADE * shade);
   ink *= 1.0 - uDark * NOSE_CREASE * crease;
   ink += near * 0.4;
+  // The light fades toward the outline, where it would eat into the black and meet the page.
+  ink *= mix(1.0, HAIR_SHINE * clear * smoothstep(-0.05, 0.4, open1), uShine);
   float grain = fract(aSeed * 91.7);
   ink *= (0.88 + 0.12 * sin(uTime * 1.3 + aSeed * 40.0)) * (0.7 + 0.6 * grain);
-  gl_PointSize = max(1.0, uSize * persp * uDpr * mix(1.3, 1.0, uDark) * fill * (0.8 + 0.5 * min(ink, 1.0)) * (0.8 + 0.4 * fract(aSeed * 37.3)));
+  gl_PointSize = max(1.0, uSize * persp * uDpr * mix(1.3, 1.0, uDark) * mix(1.0, mix(1.05, EYE_GRAIN, smoothstep(0.12, 0.32, tone)), gleam) * mix(1.0, HAIR_FILL * mix(HAIR_WISP, 1.0, smoothstep(0.0, 0.45, open1)), locks) * mix(fill, max(fill, 0.9), locks) * (0.8 + 0.5 * min(ink, 1.0)) * (0.8 + 0.4 * fract(aSeed * 37.3)));
   vColor = vec4(mix(uInk, uAccent, smoothstep(0.12, 0.6, near)), clamp(ink, 0.0, 1.0) * alpha);
 }`;
 
@@ -308,7 +333,7 @@ export async function createPortrait(canvas: HTMLCanvasElement): Promise<Portrai
     at = {
       canvas: u('uCanvas'), origin: u('uOrigin'), scale: u('uScale'), dpr: u('uDpr'), time: u('uTime'), size: u('uSize'),
       gaze: u('uGaze'), pointer: u('uPointer'), solid: u('uSolid'), blink: u('uBlink'),
-      dark: u('uDark'), ink: u('uInk'), accent: u('uAccent'),
+      dark: u('uDark'), shine: u('uShine'), ink: u('uInk'), accent: u('uAccent'),
     };
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -341,11 +366,15 @@ export async function createPortrait(canvas: HTMLCanvasElement): Promise<Portrai
   let moved = true;                           // the dots need sending to the GPU
   let awake = 6;                              // seconds the springs still need to run
 
+  let dark = false, ink = [0, 0, 0];          // the page's colors
+
   const theme = () => {
     const css = getComputedStyle(canvas);
-    gl.uniform3fv(at.ink, rgb(css.getPropertyValue('--ink')));
+    ink = rgb(css.getPropertyValue('--ink'));
+    gl.uniform3fv(at.ink, ink);
     gl.uniform3fv(at.accent, rgb(css.getPropertyValue('--accent')));
-    gl.uniform1f(at.dark, css.getPropertyValue('--portrait-dark').trim() === '1' ? 1 : 0);
+    dark = css.getPropertyValue('--portrait-dark').trim() === '1';
+    gl.uniform1f(at.dark, dark ? 1 : 0);
   };
 
   const measure = () => {
@@ -395,6 +424,15 @@ export async function createPortrait(canvas: HTMLCanvasElement): Promise<Portrai
     gl.depthMask(false);
     gl.uniform1f(at.solid, 0);
     gl.drawArrays(gl.POINTS, 0, room);
+    if (dark) return;
+    // On a light page the hair is a black base so far. Its light goes on top, in white, drawn just as on dark.
+    gl.uniform1f(at.shine, 1);
+    gl.uniform1f(at.dark, 1);
+    gl.uniform3f(at.ink, 1, 1, 1);
+    gl.drawArrays(gl.POINTS, 0, room);
+    gl.uniform1f(at.shine, 0);
+    gl.uniform1f(at.dark, 0);
+    gl.uniform3fv(at.ink, ink);
   };
 
   const locate = () => {
