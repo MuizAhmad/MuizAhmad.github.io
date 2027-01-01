@@ -34,6 +34,22 @@ import stillDark from '../assets/portrait/still-dark.webp';
   });
 </script>
 
+<script is:inline>
+  // The script above can only stand in the still picture if it arrives. This one is part of the page itself,
+  // so it does the same when that script never loads.
+  addEventListener('load', () => {
+    if (customElements.get('particle-portrait')) return;
+    const portrait = document.querySelector('particle-portrait'), root = document.documentElement, still = new Image();
+    const show = () => { still.src = root.dataset.theme === 'dark' ? portrait.dataset.stillDark : portrait.dataset.still; };
+    still.alt = 'Portrait of Muiz Ahmad drawn with thousands of small dots';
+    still.style.cssText = 'grid-area: 1 / 1; display: block; width: auto; height: var(--portrait-height, min(72svh, 100vw))';
+    show();
+    portrait.querySelector('canvas').style.visibility = 'hidden';
+    portrait.append(still);
+    new MutationObserver(show).observe(root, { attributeFilter: ['data-theme'] });
+  });
+</script>
+
 <style>
   particle-portrait { display: grid; justify-items: center; }
   canvas { grid-area: 1 / 1; }
