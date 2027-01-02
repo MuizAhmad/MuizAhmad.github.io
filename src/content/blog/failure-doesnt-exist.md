@@ -12,7 +12,7 @@ Maybe my advice doesn’t apply to you, but maybe it does.
 
 ## What failure looks like
 
-All my life, I have had a fear of failure. I remember going into my final interview lab for my dynamics course with the fear that if I didn't do well on this lab, I would have to study extra hard for the exam. After the interview, my TA told me my grade... "90.6." I was disappointed. It was a decent grade, but I had made silly errors that took away my 100. Then, a neighbouring TA said the mark of a classmate of mine out loud: "66." My classmate looked happy... I would have been distraught. In that moment, I realized that my standards were too high, and I didn't know why.
+All my life, I have had a fear of failure. I remember going into my final interview lab for my dynamics course with the fear that if I didn't do well on this lab, I would have to study extra hard for the exam. After the interview, my TA told me my grade... "90.6". I was disappointed. It was a decent grade, but I had made silly errors that took away my 100. Then, a neighbouring TA said the mark of a classmate of mine out loud: "66". My classmate looked happy... I would have been distraught. In that moment, I realized that my standards were too high, and I didn't know why.
 
 ### What does failure mean to you?
 
@@ -52,7 +52,7 @@ With this mindset, the only way to fail in your life is by not trying!
 
 So, you are telling me that in order to never feel like a failure in my life ever again, I just have to wake up every morning and try things that I WANT to do? Yes!
 
-You gain nothing by telling yourself you are a failure for not achieving lifelong dreams. You gain a whole lot more by telling yourself that you did well today because you actually put yourself out there to try things that you wanted to do.
+You gain nothing by telling yourself you are a failure for not achieving lifelong dreams. You gain a whole lot more by telling yourself that today was a success because you actually put yourself out there to try things that you wanted to do.
 
 Building a mansion is difficult, but laying a brick is easy. Life is meant to be lived in the present, so make your present as successful and enjoyable as it should be.
 
