@@ -12,7 +12,7 @@ Maybe my advice doesn’t apply to you, but maybe it does.
 
 ## What failure looks like
 
-All my life, I have had a fear of failure. I remember going into my final interview lab for my dynamics course (ENGPHYS 2CD4) with the fear that if I didn't do well on this lab, I would have to study extra hard for the exam. After the interview, my TA told me my grade... "90.1." I was disappointed. I had made silly errors that took away my 100. Then, a neighbouring TA said the mark of a classmate of mine out loud: "66.7." My classmate looked happy... I would have been distraught. In that moment, I realized that I didn't actually know why my standards were so high.
+All my life, I have had a fear of failure. I remember going into my final interview lab for my dynamics course with the fear that if I didn't do well on this lab, I would have to study extra hard for the exam. After the interview, my TA told me my grade... "90.6." I was disappointed. It was a decent grade, but I had made silly errors that took away my 100. Then, a neighbouring TA said the mark of a classmate of mine out loud: "66." My classmate looked happy... I would have been distraught. In that moment, I realized that my standards were too high, and I didn't know why.
 
 ### What does failure mean to you?
 
